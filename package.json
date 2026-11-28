@@ -1,0 +1,41 @@
+{
+  "name": "casetrace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AML transaction-monitoring rules engine with a case investigation workbench, built on synthetic data.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @casetrace/shared",
+    "dev:api": "npm run build:shared && npm run dev -w @casetrace/api",
+    "dev:web": "npm run dev -w @casetrace/web",
+    "build": "npm run build --workspaces --if-present",
+    "prelint": "npm run build:shared",
+    "lint": "npm run lint --workspaces --if-present",
+    "pretypecheck": "npm run build:shared",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "pretest": "npm run build:shared",
+    "test": "npm run test --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^26.6.11",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
