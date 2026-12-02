@@ -3,9 +3,21 @@ import pg from "pg";
 import { getDatabaseUrl } from "./database-url.js";
 import * as schema from "./schema.js";
 
+// Called when an idle pooled connection fails, e.g. when a serverless database suspends.
+export type IdleErrorHandler = (error: Error) => void;
+
+const logIdleError: IdleErrorHandler = (error) => {
+  console.error(`Idle database connection error: ${error.message}`);
+};
+
 // Creates a connection pool and a Drizzle instance that maps camelCase keys to snake_case columns.
-export function createDb(connectionString: string = getDatabaseUrl()) {
+// Without an error listener, a dropped idle connection would crash the whole process.
+export function createDb(
+  connectionString: string = getDatabaseUrl(),
+  onIdleError: IdleErrorHandler = logIdleError,
+) {
   const pool = new pg.Pool({ connectionString });
+  pool.on("error", onIdleError);
   const db = drizzle(pool, { schema, casing: "snake_case" });
   return { db, pool };
 }

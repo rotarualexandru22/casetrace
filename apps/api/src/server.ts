@@ -5,7 +5,9 @@ import { createLogger } from "./utils/logger.js";
 
 const config = loadConfig();
 const logger = createLogger(config);
-const { db, pool } = createDb(config.databaseUrl);
+const { db, pool } = createDb(config.databaseUrl, (err) =>
+  logger.warn({ err }, "Idle database connection error"),
+);
 
 const server = createApp({ config, db, logger }).listen(config.port, () => {
   logger.info(`API listening on port ${config.port}`);
