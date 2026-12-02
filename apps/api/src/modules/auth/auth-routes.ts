@@ -9,7 +9,7 @@ export function createAuthRouter(ctx: AppContext): Router {
   const controller = createAuthController(ctx);
   const router = Router();
 
-  router.post("/login", loginRateLimiter(ctx.config.loginRateLimit), controller.login);
+  router.post("/login", ...loginRateLimiter(ctx.config.loginRateLimit), controller.login);
   router.post("/refresh", controller.refresh);
   router.post("/logout", controller.logout);
   router.get("/me", authenticate(ctx), controller.me);
