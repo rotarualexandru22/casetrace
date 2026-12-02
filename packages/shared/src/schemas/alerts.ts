@@ -115,6 +115,7 @@ export const alertDetailSchema = alertSummarySchema.extend({
     summary: z.string(),
     metrics: z.record(z.string(), z.union([z.string(), z.number()])),
     params: z.unknown(),
+    // Transactions attached as evidence; for monthly and quarterly rules this is the largest few, not all.
     transactionCount: z.number().int(),
   }),
   transactions: z.array(transactionSchema),

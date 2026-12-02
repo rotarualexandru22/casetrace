@@ -1,19 +1,14 @@
 import { ruleSchema, type Rule, type RuleRun, type RuleRunRequest } from "@casetrace/shared";
 import { defaultWindow } from "../../rules-engine/default-window.js";
-import {
-  ensureRules,
-  RunInProgressError,
-  runRules,
-  type RuleRunSummary,
-} from "../../rules-engine/engine.js";
+import { RunInProgressError, runRules, type RuleRunSummary } from "../../rules-engine/engine.js";
 import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
 import { listRecentRuns, listRules } from "./rule-repository.js";
 
 const RECENT_RUNS = 50;
 
+// Read-only: rules are created by the seed and by the first engine run, never by a GET.
 export async function getRules(ctx: AppContext): Promise<Rule[]> {
-  await ensureRules(ctx.db);
   const rows = await listRules(ctx.db);
   return rows.map((r) => ({
     id: r.id,

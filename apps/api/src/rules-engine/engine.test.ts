@@ -13,6 +13,7 @@ describe("rules engine", () => {
 
   beforeAll(async () => {
     t = createTestApp();
+    await ensureRules(t.ctx.db);
     const fixture = await makeCustomer(t.ctx.db);
     customerId = fixture.customerId;
     await addTransactions(
@@ -72,6 +73,19 @@ describe("rules engine", () => {
     });
   });
 
+  it("does not duplicate an alert when a later window overlaps the activity", async () => {
+    const overlapping = {
+      from: new Date("2026-01-15T00:00:00Z"),
+      to: new Date("2026-04-01T00:00:00Z"),
+      customerIds: [customerId],
+    };
+    const result = await runRules(t.ctx.db, overlapping, null);
+    expect(result.rules.find((r) => r.code === "STRUCTURING")).toMatchObject({
+      hits: 1,
+      created: 0,
+    });
+  });
+
   it("marks the run as failed when stored params are invalid", async () => {
     await ensureRules(t.ctx.db);
     const [rule] = await t.ctx.db.select().from(rules).where(eq(rules.code, "FUNNEL"));
@@ -84,6 +98,13 @@ describe("rules engine", () => {
       const [latest] = await t.ctx.db.select().from(ruleRuns).orderBy(desc(ruleRuns.id)).limit(1);
       expect(latest?.status).toBe("failed");
       expect(latest?.error).toBeTruthy();
+      const [audit] = await t.ctx.db
+        .select()
+        .from(auditLog)
+        .where(
+          and(eq(auditLog.action, "rule_run.failed"), eq(auditLog.entityId, String(latest?.id))),
+        );
+      expect(audit).toBeDefined();
     } finally {
       await t.ctx.db.update(rules).set({ params: rule?.params }).where(eq(rules.code, "FUNNEL"));
     }
@@ -92,11 +113,14 @@ describe("rules engine", () => {
   it("refuses to start while another run holds the lock", async () => {
     const other = new pg.Client({ connectionString: inject("testDatabaseUrl") });
     await other.connect();
+    const runsBefore = await t.ctx.db.select({ id: ruleRuns.id }).from(ruleRuns);
     try {
       await other.query("SELECT pg_advisory_lock(7364001)");
       await expect(runRules(t.ctx.db, windowFor(customerId), null)).rejects.toBeInstanceOf(
         RunInProgressError,
       );
+      const runsAfter = await t.ctx.db.select({ id: ruleRuns.id }).from(ruleRuns);
+      expect(runsAfter).toHaveLength(runsBefore.length);
     } finally {
       await other.query("SELECT pg_advisory_unlock(7364001)");
       await other.end();

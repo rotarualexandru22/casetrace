@@ -48,18 +48,20 @@ export async function runRules(
   triggeredById: number | null,
 ): Promise<RuleRunSummary> {
   await ensureRules(db);
-  const [run] = await db
-    .insert(ruleRuns)
-    .values({ windowStart: window.from, windowEnd: window.to, triggeredById })
-    .returning({ id: ruleRuns.id });
-  if (!run) throw new Error("Rule run insert returned no row");
 
   try {
     return await db.transaction(async (tx) => {
+      // The lock is taken first, so a refused run leaves no trace in the run history.
       const lock = await tx.execute(
         sql`SELECT pg_try_advisory_xact_lock(${RUN_LOCK_KEY}) AS locked`,
       );
       if (lock.rows[0]?.locked !== true) throw new RunInProgressError();
+
+      const [run] = await tx
+        .insert(ruleRuns)
+        .values({ windowStart: window.from, windowEnd: window.to, triggeredById })
+        .returning({ id: ruleRuns.id });
+      if (!run) throw new Error("Rule run insert returned no row");
 
       const enabled = await tx
         .select()
@@ -88,6 +90,7 @@ export async function runRules(
               dedupeKey: `${stored.code}:${hit.dedupeKey}`,
               periodStart: hit.periodStart,
               periodEnd: hit.periodEnd,
+              // A snapshot of what the rule saw; it is never rewritten by later runs.
               evidence: {
                 summary: hit.summary,
                 metrics: hit.metrics,
@@ -139,11 +142,38 @@ export async function runRules(
       };
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    await db
-      .update(ruleRuns)
-      .set({ status: "failed", error: message.slice(0, 500), finishedAt: new Date() })
-      .where(eq(ruleRuns.id, run.id));
+    if (error instanceof RunInProgressError) throw error;
+    await recordFailedRun(db, window, triggeredById, error);
     throw error;
   }
+}
+
+// The run's own transaction was rolled back, so the failure is recorded and audited separately.
+async function recordFailedRun(
+  db: Db,
+  window: DetectionWindow,
+  triggeredById: number | null,
+  error: unknown,
+): Promise<void> {
+  const message = (error instanceof Error ? error.message : "Unknown error").slice(0, 500);
+  await db.transaction(async (tx) => {
+    const [run] = await tx
+      .insert(ruleRuns)
+      .values({
+        windowStart: window.from,
+        windowEnd: window.to,
+        triggeredById,
+        status: "failed",
+        error: message,
+        finishedAt: new Date(),
+      })
+      .returning({ id: ruleRuns.id });
+    await recordAudit(tx, {
+      actorId: triggeredById,
+      action: "rule_run.failed",
+      entityType: "rule_run",
+      entityId: run?.id ?? null,
+      after: { error: message },
+    });
+  });
 }

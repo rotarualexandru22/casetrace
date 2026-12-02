@@ -5,6 +5,7 @@ import { assertLocalDatabase } from "../local-guard.js";
 import { runMigrations } from "../run-migrations.js";
 import { generateDataset } from "../seed/generate-dataset.js";
 import { seedDatabase } from "../seed/seed-database.js";
+import { ensureRules } from "../../rules-engine/engine.js";
 import { getDemoPassword, seedUsers } from "../seed/seed-users.js";
 
 const url = getDatabaseUrl();
@@ -17,6 +18,7 @@ try {
   await runMigrations(db);
   const summary = await seedDatabase(db, generateDataset());
   const userCount = await seedUsers(db, password);
+  await ensureRules(db);
   console.log("Database reset, migrated and seeded:", { ...summary, users: userCount });
 } finally {
   await pool.end();
