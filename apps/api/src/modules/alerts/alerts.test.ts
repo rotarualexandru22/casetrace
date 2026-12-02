@@ -202,6 +202,28 @@ describe("/api/alerts", () => {
       expect(res.body).toMatchObject({ status: "open", assigneeId: null, assigneeName: null });
     });
 
+    it("lets one of two simultaneous claims win and keeps the other out", async () => {
+      const [source] = await t.ctx.db.select().from(alerts).where(eq(alerts.id, highId));
+      const { customerId: contested } = await makeCustomer(t.ctx.db);
+      const { id: _id, ...copy } = source!;
+      const [added] = await t.ctx.db
+        .insert(alerts)
+        .values({ ...copy, customerId: contested, dedupeKey: `TEST:${contested}:race` })
+        .returning({ id: alerts.id });
+      const raceId = added!.id;
+
+      const claims = await Promise.all(
+        [analyst, other].map((who) => who.post(`/api/alerts/${raceId}/assign`)),
+      );
+      expect(claims.map((res) => res.status).sort()).toEqual([200, 409]);
+      const [winner, loser] = claims[0]!.status === 200 ? [analyst, other] : [other, analyst];
+
+      const refused = await loser.post(`/api/alerts/${raceId}/close`).send(closure);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("not_alert_owner");
+      expect((await winner.post(`/api/alerts/${raceId}/release`)).status).toBe(200);
+    });
+
     it("requires a known reason and a real note", async () => {
       const res = await analyst
         .post(`/api/alerts/${highId}/close`)
