@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { typology } from "../schema.js";
 import { DEFAULT_END, DEFAULT_START, generateDataset } from "./generate-dataset.js";
@@ -12,6 +13,12 @@ describe("generateDataset", () => {
 
   it("is repeatable: the same seed gives exactly the same data", () => {
     expect(generateDataset({ seed: 42 })).toEqual(dataset);
+  });
+
+  // Guards against silent changes, e.g. from a Faker upgrade; update only on purpose.
+  it("matches the recorded fingerprint for seed 42", () => {
+    const fingerprint = createHash("sha256").update(JSON.stringify(dataset)).digest("hex");
+    expect(fingerprint).toBe("3886f6af12bb5cf0ce187d9085aaef71dc9cec016b17409ca3b65befa58b37e6");
   });
 
   it("changes when the seed changes", () => {
