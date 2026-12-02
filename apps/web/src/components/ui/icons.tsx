@@ -1,0 +1,76 @@
+import type { ReactNode } from "react";
+
+// A 16px line icon set drawn with one stroke weight.
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const CloseIcon = () => (
+  <Icon>
+    <path d="M4 4l8 8M12 4l-8 8" />
+  </Icon>
+);
+
+export const AlertsIcon = () => (
+  <Icon>
+    <path d="M3 4h10M3 8h10M3 12h6" />
+  </Icon>
+);
+
+export const SunIcon = () => (
+  <Icon>
+    <circle cx="8" cy="8" r="3" />
+    <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M12.6 3.4l-1 1M4.4 11.6l-1 1" />
+  </Icon>
+);
+
+export const MoonIcon = () => (
+  <Icon>
+    <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" />
+  </Icon>
+);
+
+export const SignOutIcon = () => (
+  <Icon>
+    <path d="M6 3H3v10h3M10 5l3 3-3 3M13 8H6" />
+  </Icon>
+);
+
+export const ChevronLeftIcon = () => (
+  <Icon>
+    <path d="M10 3L5 8l5 5" />
+  </Icon>
+);
+
+export const ChevronRightIcon = () => (
+  <Icon>
+    <path d="M6 3l5 5-5 5" />
+  </Icon>
+);
+
+export const SortIcon = () => (
+  <Icon>
+    <path d="M4 6l4 5 4-5" />
+  </Icon>
+);
+
+export const NoticeIcon = () => (
+  <Icon>
+    <path d="M8 2.5l6 11H2zM8 7v3M8 12v.01" />
+  </Icon>
+);

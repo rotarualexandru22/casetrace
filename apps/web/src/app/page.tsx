@@ -1,11 +1,6 @@
-// Placeholder home page.
+import { redirect } from "next/navigation";
+
+// The queue is the landing page; it sends signed-out visitors to the login page.
 export default function Home() {
-  return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8">
-      <h1 className="text-3xl font-semibold tracking-tight">CaseTrace</h1>
-      <p className="text-zinc-600 dark:text-zinc-400">
-        AML transaction monitoring and case investigation workbench.
-      </p>
-    </main>
-  );
+  redirect("/alerts");
 }
