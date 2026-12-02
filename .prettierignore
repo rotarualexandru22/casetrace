@@ -6,3 +6,4 @@ next-env.d.ts
 package-lock.json
 *.md
 apps/api/src/db/migrations
+.vscode

@@ -20,5 +20,6 @@ test-results/
 
 # Local tooling
 .vercel/
+.vscode/
 .DS_Store
 npm-debug.log*
