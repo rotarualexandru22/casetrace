@@ -1,0 +1,122 @@
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import {
+  clampScore,
+  customerFilter,
+  decimal,
+  euros,
+  idList,
+  queryRows,
+  regexLiteral,
+} from "../sql-helpers.js";
+import { defineRule } from "../types.js";
+
+const paramsSchema = z.object({
+  // Payment references that point to crypto trading; matched as whole words, case-insensitive.
+  keywords: z.array(z.string().min(2).max(30)).min(1),
+  minPayments: z.number().int().min(2),
+  windowDays: z.number().int().min(1).max(31),
+  // How long after the last P2P payment an exchange transfer still belongs to the episode.
+  followUpDays: z.number().int().min(0).max(31),
+});
+
+type Params = z.infer<typeof paramsSchema>;
+
+const row = z.object({
+  customer_id: z.coerce.number().int(),
+  payments: z.coerce.number().int(),
+  senders: z.coerce.number().int(),
+  p2p_total: decimal,
+  exchange_total: decimal,
+  first_at: z.coerce.date(),
+  last_at: z.coerce.date(),
+  transaction_ids: idList,
+});
+
+// Many small P2P payments with crypto references, followed by a transfer to a crypto exchange:
+// a pattern of unregistered peer-to-peer crypto trading.
+export const p2pCryptoRule = defineRule<Params>({
+  code: "P2P_CRYPTO",
+  name: "P2P crypto trading pattern",
+  typology: "p2p_crypto",
+  severity: "medium",
+  description:
+    "Many small peer-to-peer payments referencing crypto assets, followed by transfers to a crypto exchange.",
+  paramsSchema,
+  defaultParams: {
+    keywords: ["btc", "bitcoin", "usdt", "tether", "eth", "crypto"],
+    minPayments: 8,
+    windowDays: 7,
+    followUpDays: 5,
+  },
+  async detect(db, window, p) {
+    const pattern = `\\m(${p.keywords.map(regexLiteral).join("|")})\\M`;
+    const rows = await queryRows(
+      db,
+      sql`
+        WITH payments AS (
+          SELECT t.id, a.customer_id, t.account_id, t.counterparty_id, t.amount, t.booked_at
+          FROM transactions t
+          JOIN accounts a ON a.id = t.account_id
+          WHERE t.direction = 'in'
+            AND t.channel = 'p2p'
+            AND t.reference ~* ${pattern}
+            AND t.booked_at >= ${window.from}::timestamptz - make_interval(days => ${p.windowDays}::int)
+            AND t.booked_at < ${window.to}::timestamptz
+            ${customerFilter(window, sql`a.customer_id`)}
+        ),
+        marked AS (
+          SELECT *,
+                 CASE WHEN booked_at - LAG(booked_at) OVER (PARTITION BY account_id ORDER BY booked_at, id)
+                           <= make_interval(days => ${p.windowDays}::int)
+                      THEN 0 ELSE 1 END AS starts_episode
+          FROM payments
+        ),
+        episodes AS (
+          SELECT customer_id, account_id,
+                 COUNT(*) AS payments, COUNT(DISTINCT counterparty_id) AS senders,
+                 SUM(amount) AS p2p_total, MIN(booked_at) AS first_at, MAX(booked_at) AS last_at,
+                 array_agg(id ORDER BY booked_at, id) AS payment_ids
+          FROM (SELECT *, SUM(starts_episode) OVER (PARTITION BY account_id ORDER BY booked_at, id) AS episode
+                FROM marked) m
+          GROUP BY customer_id, account_id, episode
+          HAVING COUNT(*) >= ${p.minPayments}::int AND MAX(booked_at) >= ${window.from}::timestamptz
+        )
+        SELECT e.customer_id, e.payments, e.senders, e.p2p_total::text AS p2p_total,
+               x.exchange_total::text AS exchange_total, e.first_at, e.last_at,
+               e.payment_ids || x.exchange_ids AS transaction_ids
+        FROM episodes e
+        CROSS JOIN LATERAL (
+          SELECT SUM(o.amount) AS exchange_total, array_agg(o.id ORDER BY o.booked_at, o.id) AS exchange_ids
+          FROM transactions o
+          JOIN counterparties cp ON cp.id = o.counterparty_id
+          WHERE o.account_id = e.account_id
+            AND o.direction = 'out'
+            AND cp.type = 'crypto_exchange'
+            AND o.booked_at >= e.first_at
+            AND o.booked_at <= e.last_at + make_interval(days => ${p.followUpDays}::int)
+        ) x
+        WHERE x.exchange_total IS NOT NULL
+        ORDER BY e.customer_id, e.first_at
+      `,
+      row,
+    );
+
+    return rows.map((r) => ({
+      customerId: r.customer_id,
+      score: clampScore(50 + 2 * r.payments + (r.senders >= 10 ? 10 : 0)),
+      periodStart: r.first_at,
+      periodEnd: r.last_at,
+      transactionIds: r.transaction_ids,
+      dedupeKey: `${r.customer_id}:${r.transaction_ids[0] ?? 0}`,
+      summary: `${r.payments} P2P payments from ${r.senders} senders with crypto references (total ${euros(r.p2p_total)}), followed by ${euros(r.exchange_total)} sent to a crypto exchange.`,
+      metrics: {
+        payments: r.payments,
+        senders: r.senders,
+        p2pTotal: r.p2p_total,
+        exchangeTotal: r.exchange_total,
+        windowDays: p.windowDays,
+      },
+    }));
+  },
+});

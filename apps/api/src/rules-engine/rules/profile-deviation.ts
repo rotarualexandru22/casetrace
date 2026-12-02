@@ -1,0 +1,97 @@
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { clampScore, customerFilter, decimal, euros, idList, queryRows } from "../sql-helpers.js";
+import { defineRule } from "../types.js";
+
+const paramsSchema = z.object({
+  // Alert when a month's turnover exceeds this multiple of the declared monthly volume.
+  multiplier: z.number().gt(1),
+  minTurnoverEur: z.number().min(0),
+  // How many of the month's largest transactions are attached as evidence.
+  evidenceTransactions: z.number().int().min(1).max(50),
+});
+
+type Params = z.infer<typeof paramsSchema>;
+
+const row = z.object({
+  customer_id: z.coerce.number().int(),
+  month: z.coerce.date(),
+  turnover: decimal,
+  expected: decimal,
+  ratio: decimal,
+  transaction_count: z.coerce.number().int(),
+  first_at: z.coerce.date(),
+  last_at: z.coerce.date(),
+  transaction_ids: idList,
+});
+
+// Monthly turnover (money in plus money out) far above what the customer declared at onboarding.
+export const profileDeviationRule = defineRule<Params>({
+  code: "PROFILE_DEVIATION",
+  name: "Turnover far above the declared profile",
+  typology: "profile_deviation",
+  severity: "medium",
+  description:
+    "Monthly turnover several times higher than the expected volume the customer declared, without an explanation on file.",
+  paramsSchema,
+  defaultParams: { multiplier: 3, minTurnoverEur: 10_000, evidenceTransactions: 10 },
+  async detect(db, window, p) {
+    const rows = await queryRows(
+      db,
+      sql`
+        WITH monthly AS (
+          SELECT a.customer_id, a.id AS account_id,
+                 date_trunc('month', t.booked_at, 'UTC') AS month,
+                 SUM(t.amount) AS turnover, COUNT(*) AS transaction_count,
+                 MIN(t.booked_at) AS first_at, MAX(t.booked_at) AS last_at
+          FROM transactions t
+          JOIN accounts a ON a.id = t.account_id
+          WHERE t.booked_at >= ${window.from}::timestamptz
+            AND t.booked_at < ${window.to}::timestamptz
+            ${customerFilter(window, sql`a.customer_id`)}
+          GROUP BY a.customer_id, a.id, date_trunc('month', t.booked_at, 'UTC')
+        )
+        SELECT m.customer_id, m.month, m.turnover::text AS turnover,
+               c.expected_monthly_volume::text AS expected,
+               ROUND(m.turnover / c.expected_monthly_volume, 2)::text AS ratio,
+               m.transaction_count, m.first_at, m.last_at,
+               (SELECT array_agg(x.id ORDER BY x.amount DESC, x.id)
+                FROM (SELECT t.id, t.amount FROM transactions t
+                      WHERE t.account_id = m.account_id
+                        AND t.booked_at >= GREATEST(m.month, ${window.from}::timestamptz)
+                        AND t.booked_at < LEAST(m.month + interval '1 month', ${window.to}::timestamptz)
+                      ORDER BY t.amount DESC, t.id
+                      LIMIT ${p.evidenceTransactions}::int) x) AS transaction_ids
+        FROM monthly m
+        JOIN customers c ON c.id = m.customer_id
+        WHERE c.expected_monthly_volume > 0
+          AND m.turnover > c.expected_monthly_volume * ${p.multiplier}::numeric
+          AND m.turnover >= ${p.minTurnoverEur.toFixed(2)}::numeric
+        ORDER BY m.customer_id, m.month
+      `,
+      row,
+    );
+
+    return rows.map((r) => {
+      const ratio = Number(r.ratio);
+      const month = r.month.toISOString().slice(0, 7);
+      return {
+        customerId: r.customer_id,
+        score: clampScore(45 + 8 * (ratio - p.multiplier)),
+        periodStart: r.first_at,
+        periodEnd: r.last_at,
+        transactionIds: r.transaction_ids,
+        dedupeKey: `${r.customer_id}:${month}`,
+        summary: `Turnover in ${month} was ${euros(r.turnover)}, ${r.ratio} times the declared monthly volume of ${euros(r.expected)}.`,
+        metrics: {
+          month,
+          turnover: r.turnover,
+          expectedMonthlyVolume: r.expected,
+          ratio: r.ratio,
+          multiplier: p.multiplier,
+          transactions: r.transaction_count,
+        },
+      };
+    });
+  },
+});
