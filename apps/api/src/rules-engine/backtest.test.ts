@@ -3,11 +3,11 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { createDb, type Db } from "../db/client.js";
 import { runMigrations } from "../db/run-migrations.js";
-import { generateDataset } from "../db/seed/generate-dataset.js";
+import { DEFAULT_END, DEFAULT_START, generateDataset } from "../db/seed/generate-dataset.js";
 import { seedDatabase } from "../db/seed/seed-database.js";
 import { runRules } from "./engine.js";
 
-const WINDOW = { from: new Date("2025-11-01T00:00:00Z"), to: new Date("2026-11-01T00:00:00Z") };
+const WINDOW = { from: DEFAULT_START, to: DEFAULT_END };
 
 // Runs the engine over the full synthetic dataset in its own database and checks it against
 // the hidden ground truth: every injected customer must be caught by the rule for its typology.
@@ -55,6 +55,17 @@ describe("rules engine on the synthetic dataset", () => {
     for (const row of recall.rows) {
       expect(Number(row.caught), String(row.typology)).toBe(Number(row.labelled));
     }
+
+    // Customers with no injected typology may only be flagged by profile deviation, and only the
+    // six deliberate look-alikes (one-off windfalls). Anything else is a new false positive.
+    const clean = await db.execute(sql`
+      SELECT r.code, COUNT(DISTINCT a.customer_id) AS customers
+      FROM alerts a JOIN rules r ON r.id = a.rule_id
+      WHERE NOT EXISTS (SELECT 1 FROM synthetic_labels l WHERE l.customer_id = a.customer_id)
+      GROUP BY r.code
+    `);
+    expect(clean.rows.map((r) => r.code)).toEqual(["PROFILE_DEVIATION"]);
+    expect(Number(clean.rows[0]?.customers)).toBeLessThanOrEqual(6);
 
     const second = await runRules(db, WINDOW, null);
     expect(second.alertsCreated).toBe(0);
