@@ -18,6 +18,24 @@ export default defineConfig([
       },
     },
   },
+  // Underscore-prefixed parameters are intentionally unused, e.g. Express's 4-argument error handler.
+  {
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  // Supertest types response bodies as any; tests assert on them directly.
+  {
+    files: ["**/*.test.ts", "**/src/test/**"],
+    rules: {
+      "@typescript-eslint/no-unsafe-member-access": "off",
+      "@typescript-eslint/no-unsafe-assignment": "off",
+      "@typescript-eslint/no-unsafe-argument": "off",
+    },
+  },
   // Plain JS config files are not part of a tsconfig, so skip type-aware rules there.
   {
     files: ["**/*.{js,mjs,cjs}"],
