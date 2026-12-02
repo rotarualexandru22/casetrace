@@ -6,7 +6,8 @@ import { seedDatabase } from "../seed/seed-database.js";
 import { getDemoPassword, seedUsers } from "../seed/seed-users.js";
 
 const url = getDatabaseUrl();
-assertLocalDatabase(url, "seed");
+// Only the manual "Seed demo database" workflow sets this, to load the hosted demo once.
+if (process.env.ALLOW_REMOTE_SEED !== "true") assertLocalDatabase(url, "seed");
 const password = getDemoPassword();
 
 const { db, pool } = createDb(url);

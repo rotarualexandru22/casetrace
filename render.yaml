@@ -1,0 +1,25 @@
+# Render Blueprint for the API. Deploys are triggered by the Deploy workflow after migrations run.
+services:
+  - type: web
+    name: casetrace-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    # Dev dependencies (TypeScript) are needed to build, even though NODE_ENV is production.
+    buildCommand: npm ci --include=dev && npm run build -w @casetrace/shared && npm run build -w @casetrace/api
+    startCommand: node apps/api/dist/server.js
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "26"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      # Neon pooled connection string, pasted in the Render dashboard.
+      - key: DATABASE_URL
+        sync: false
