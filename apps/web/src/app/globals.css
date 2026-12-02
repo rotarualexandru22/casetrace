@@ -1,26 +1,118 @@
 @import "tailwindcss";
 
+/* Theme tokens: each colour carries its light and dark value; data-theme overrides the system. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+  --desk: light-dark(#eef1ef, #0f1613);
+  --paper: light-dark(#fbfcfb, #161f1b);
+  --band: light-dark(#f3f6f4, #1c2722);
+  --selected: light-dark(#dee9e3, #223a2f);
+  --ink: light-dark(#16231e, #e3ece7);
+  --ink-secondary: light-dark(#46554f, #a7bab0);
+  --rule-hair: light-dark(#cdd6d1, #2d3d35);
+  --rule-control: light-dark(#6b7b74, #6e857a);
+  --accent: light-dark(#1f4d3d, #8ac6aa);
+  --accent-hover: light-dark(#15372b, #a6d8c0);
+  --on-accent: light-dark(#f2f7f4, #0c1812);
+  --nav: light-dark(#1f4d3d, #10281e);
+  --nav-active: light-dark(#15372b, #1d4535);
+  --on-nav: light-dark(#f2f7f4, #eaf3ee);
+  --on-nav-muted: light-dark(#b7ccc2, #a9c4b7);
+  --red: light-dark(#972f28, #f29b91);
+  --red-wash: light-dark(#f7e7e4, #3b201e);
+  --on-red: light-dark(#f2f7f4, #230b09);
+  --blue: light-dark(#234a78, #9bc1ee);
+  --blue-wash: light-dark(#e4ecf5, #1b2e47);
+  --ochre: light-dark(#76520e, #dfba6c);
+  --ochre-wash: light-dark(#f5ecd5, #352b14);
+  --focus: light-dark(#1d5fbf, #8db8ff);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-desk: var(--desk);
+  --color-paper: var(--paper);
+  --color-band: var(--band);
+  --color-selected: var(--selected);
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-rule-hair: var(--rule-hair);
+  --color-rule-control: var(--rule-control);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-nav: var(--nav);
+  --color-nav-active: var(--nav-active);
+  --color-on-nav: var(--on-nav);
+  --color-on-nav-muted: var(--on-nav-muted);
+  --color-red: var(--red);
+  --color-red-wash: var(--red-wash);
+  --color-on-red: var(--on-red);
+  --color-blue: var(--blue);
+  --color-blue-wash: var(--blue-wash);
+  --color-ochre: var(--ochre);
+  --color-ochre-wash: var(--ochre-wash);
+  --color-focus: var(--focus);
+  --font-sans: var(--font-source-sans), system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), Georgia, serif;
+  --font-mono: var(--font-source-code), ui-monospace, monospace;
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.18);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    background: var(--desk);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums lining-nums;
+    caret-color: var(--accent);
+    scrollbar-color: var(--rule-control) transparent;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* The focus colour is too faint on the green sidebar. */
+  .on-nav :focus-visible {
+    outline-color: var(--on-nav);
+  }
+
+  a {
+    text-underline-offset: 2px;
+  }
+
+  input,
+  select,
+  textarea {
+    accent-color: var(--accent);
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

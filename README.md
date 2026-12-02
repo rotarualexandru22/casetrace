@@ -23,6 +23,7 @@ Browser ──► Next.js web app (Vercel)
 | `apps/web` | Next.js App Router front end, TypeScript, Tailwind CSS |
 | `apps/api` | Express API: business logic, auth, rules engine, audit log |
 | `packages/shared` | Zod schemas and types used by both apps |
+| `e2e` | Playwright end-to-end tests |
 
 ## Prerequisites
 
@@ -38,8 +39,10 @@ npm install
 npm run db:up
 npm run db:reset  # create tables and load synthetic data
 npm run dev:api   # http://localhost:4000/health
-npm run dev:web   # http://localhost:3000
+npm run dev:web   # http://localhost:3000, in a second terminal
 ```
+
+Sign in with one of the seeded accounts (`analyst1@example.com`, `analyst2@example.com`, `qa@example.com`, `admin@example.com`) and the value of `DEMO_USER_PASSWORD`.
 
 ## Environment variables
 
@@ -57,7 +60,11 @@ All variables live in a single `.env` file in the project root. It is never comm
 | `PORT` | API | HTTP port, default `4000` |
 | `LOG_LEVEL` | API | pino log level, default `info` |
 | `TRUST_PROXY_HOPS` | API | Reverse proxies in front of the API, used for client IPs; default `0` |
-| `LOGIN_RATE_LIMIT` | API | Login attempts per IP per 15 minutes, default `10` |
+| `LOGIN_RATE_LIMIT` | API | Login attempts per account per 15 minutes (five times that per client IP), default `10` |
+| `API_ORIGIN` | Web | Address the web app forwards `/api/*` to; defaults to `http://localhost:4000` locally, required on Vercel |
+| `PROXY_SHARED_SECRET` | Web, API | Optional, at least 32 random characters, same value in both; lets the API trust the client address sent by the web proxy, which sends it only when running on Vercel |
+
+The web app reads only `API_ORIGIN` and `PROXY_SHARED_SECRET` from the root `.env`.
 
 A random secret can be generated with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
 
@@ -70,9 +77,10 @@ Run from the project root.
 | `npm run dev:api` | Builds the shared package, then starts the API in watch mode |
 | `npm run dev:web` | Starts the Next.js dev server |
 | `npm run build` | Builds shared, API and web, in that order |
-| `npm run lint` | ESLint in every workspace |
-| `npm run typecheck` | `tsc --noEmit` in every workspace |
+| `npm run lint` | ESLint in every workspace and in `e2e` |
+| `npm run typecheck` | `tsc --noEmit` in every workspace and in `e2e` |
 | `npm test` | Vitest in every workspace; API tests create and drop a temporary `<database>_test` database, so the local PostgreSQL must be running |
+| `npm run test:e2e` | Playwright tests; needs `npm run build` first, a seeded database with alerts and, once, `npx playwright install chromium` |
 | `npm run format` / `format:check` | Prettier write / check |
 | `npm run db:up` / `db:down` | Start / stop the local PostgreSQL container |
 | `npm run db:generate` | Generate a new SQL migration after changing `apps/api/src/db/schema.ts` |
@@ -99,10 +107,24 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/rules` | Signed in | Detection rules with their current parameters |
 | `POST /api/rules/runs` | Admin | Run the rules engine, optionally over `{ from, to }` |
 | `GET /api/rules/runs` | Admin | Recent engine runs |
-| `GET /api/alerts` | Signed in | Paginated alerts; filters `status`, `ruleCode`, `typology`, `customerId`, `minScore`; sort `score` or `newest` |
-| `GET /api/alerts/:id` | Signed in | One alert with its evidence and flagged transactions |
+| `GET /api/alerts` | Signed in | Paginated alerts; filters `status`, `ruleCode`, `typology`, `customerId`, `minScore`, `assignee` (`me`, `none`), `periodFrom`, `periodTo`; sort `score` or `activity` |
+| `GET /api/alerts/:id` | Signed in | One alert with its evidence, flagged transactions and closure |
+| `POST /api/alerts/:id/assign` | Analyst | Take ownership of an unreviewed alert; `409` if already taken |
+| `POST /api/alerts/:id/release` | Analyst, owner | Return an alert to the queue |
+| `POST /api/alerts/:id/close` | Analyst, owner | Close as a false positive with a reason category and a note |
 
-Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
+Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts, alert triage and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
+
+## Web app
+
+- **Alert queue:** filter by review state, rule, score, activity period and owner; sort and paginate. The view lives in the address bar, so it survives a reload and can be shared.
+- **Evidence panel:** the finding, each rule test with the observed value beside the threshold stored on the alert, the supporting transactions and the customer profile. Partial evidence is labelled as such.
+- **Triage:** analysts assign, release and close alerts as false positives. QA reviewers and admins read only.
+- **Keyboard:** arrow keys or `j` / `k` move, `Enter` opens, `Esc` closes, `a` assigns, `x` closes as false positive, `?` lists the shortcuts. Single-letter keys can be switched off.
+- **Themes:** light and dark, following the system until chosen.
+- **Sessions:** an expired access token is renewed once and the request replayed. Pages are guarded in the browser, because the auth cookies are scoped to `/api`; the API enforces every permission.
+
+Money is formatted from the decimal strings with integer arithmetic, never through floating point. All times are shown in UTC.
 
 ## Rules engine
 
@@ -124,14 +146,17 @@ On the synthetic dataset every injected customer is caught by the rule for its t
 
 | Part | Where | How it updates |
 |---|---|---|
+| Web | Vercel (project root `apps/web`) | Preview per pull request, production on merge |
 | Database | Neon (free, Frankfurt, PostgreSQL 18) | Migrations run by the Deploy workflow before every API deploy |
 | API | Render free web service (`render.yaml`) | The Deploy workflow triggers it after CI passes on `main` |
 
-Pipeline on every merge to `main`: CI (format, lint, type-check, tests, build, fresh-database seed), then **Deploy**: apply migrations to Neon over the direct connection, then trigger the Render deploy for that exact commit. Auto-deploy on Render is off, so new code never runs against an old schema.
+Vercel environment: `API_ORIGIN` (the Render URL) and `PROXY_SHARED_SECRET`, set for production and preview. Previews call the production demo API.
+
+Pipeline on every merge to `main`: CI (format, lint, type-check, tests, build, fresh-database seed, end-to-end test), then **Deploy**: apply migrations to Neon over the direct connection, then trigger the Render deploy for that exact commit. Auto-deploy on Render is off, so new code never runs against an old schema.
 
 The **Seed demo database** workflow is manual and asks for a typed confirmation; it loads the synthetic dataset and demo users into Neon.
 
-GitHub `production` environment secrets: `NEON_DIRECT_DATABASE_URL`, `RENDER_DEPLOY_HOOK_URL`, `DEMO_USER_PASSWORD`. Render environment: `DATABASE_URL` (Neon pooled connection); `JWT_ACCESS_SECRET` is generated by Render.
+GitHub `production` environment secrets: `NEON_DIRECT_DATABASE_URL`, `RENDER_DEPLOY_HOOK_URL`, `DEMO_USER_PASSWORD`. Render environment: `DATABASE_URL` (Neon pooled connection); `JWT_ACCESS_SECRET` is generated by Render; `PROXY_SHARED_SECRET` matches the value in Vercel.
 
 Render's free tier sleeps after 15 minutes without traffic; the first request afterwards can take about a minute.
 

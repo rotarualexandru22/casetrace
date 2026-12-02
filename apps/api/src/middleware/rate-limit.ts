@@ -1,6 +1,7 @@
 import type { ErrorResponse } from "@casetrace/shared";
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import { ipKeyGenerator, rateLimit, type Options } from "express-rate-limit";
+import { clientIp } from "./client-ip.js";
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 // Several people can share one IP (office, proxy), so the per-IP budget is larger.
@@ -17,7 +18,8 @@ function emailKey(body: unknown): string | undefined {
 }
 
 // Slows down password guessing per account and per client IP, within a 15-minute window.
-export function loginRateLimiter(limitPerAccount: number): RequestHandler[] {
+export function loginRateLimiter(limitPerAccount: number, proxySecret?: string): RequestHandler[] {
+  const ipKey = (req: Request) => ipKeyGenerator(clientIp(req, proxySecret));
   const common: Partial<Options> = {
     windowMs: FIFTEEN_MINUTES,
     standardHeaders: "draft-8",
@@ -28,12 +30,11 @@ export function loginRateLimiter(limitPerAccount: number): RequestHandler[] {
   };
 
   return [
-    rateLimit({ ...common, limit: limitPerAccount * IP_LIMIT_MULTIPLIER }),
+    rateLimit({ ...common, limit: limitPerAccount * IP_LIMIT_MULTIPLIER, keyGenerator: ipKey }),
     rateLimit({
       ...common,
       limit: limitPerAccount,
-      keyGenerator: (req) =>
-        emailKey(req.body) ? `email:${emailKey(req.body)}` : ipKeyGenerator(req.ip ?? ""),
+      keyGenerator: (req) => (emailKey(req.body) ? `email:${emailKey(req.body)}` : ipKey(req)),
     }),
   ];
 }

@@ -20,6 +20,12 @@ services:
         value: "1"
       - key: JWT_ACCESS_SECRET
         generateValue: true
+      # Visitors share the demo accounts, so each account gets a larger login budget.
+      - key: LOGIN_RATE_LIMIT
+        value: "50"
+      # The same value as in the web app's environment, pasted in both dashboards.
+      - key: PROXY_SHARED_SECRET
+        sync: false
       # Neon pooled connection string, pasted in the Render dashboard.
       - key: DATABASE_URL
         sync: false

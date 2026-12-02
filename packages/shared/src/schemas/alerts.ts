@@ -16,10 +16,38 @@ export const RULE_SEVERITIES = ["low", "medium", "high"] as const;
 export const RULE_RUN_STATUSES = ["running", "completed", "failed"] as const;
 export const ALERT_STATUSES = ["open", "in_review", "closed_false_positive", "escalated"] as const;
 
+export const ALERT_CLOSE_REASONS = [
+  "explained_by_profile",
+  "documented_activity",
+  "duplicate",
+  "data_error",
+  "other",
+] as const;
+
 export const typologySchema = z.enum(TYPOLOGIES);
 export const ruleSeveritySchema = z.enum(RULE_SEVERITIES);
 export const ruleRunStatusSchema = z.enum(RULE_RUN_STATUSES);
 export const alertStatusSchema = z.enum(ALERT_STATUSES);
+
+export const alertCloseReasonSchema = z.enum(ALERT_CLOSE_REASONS);
+export type AlertCloseReason = z.infer<typeof alertCloseReasonSchema>;
+export type AlertStatus = z.infer<typeof alertStatusSchema>;
+export type Typology = z.infer<typeof typologySchema>;
+
+export const CLOSE_NOTE_MIN_LENGTH = 10;
+export const CLOSE_NOTE_MAX_LENGTH = 1000;
+
+// Closing an alert as a false positive always records why.
+export const closeAlertRequestSchema = z.object({
+  reason: alertCloseReasonSchema,
+  note: z
+    .string()
+    .trim()
+    .min(CLOSE_NOTE_MIN_LENGTH, `Write at least ${CLOSE_NOTE_MIN_LENGTH} characters.`)
+    .max(CLOSE_NOTE_MAX_LENGTH, `Write at most ${CLOSE_NOTE_MAX_LENGTH} characters.`),
+});
+
+export type CloseAlertRequest = z.infer<typeof closeAlertRequestSchema>;
 
 export const ruleSchema = z.object({
   id: z.number().int(),
@@ -66,19 +94,30 @@ export const ruleRunSchema = z.object({
 
 export type RuleRun = z.infer<typeof ruleRunSchema>;
 
-export const ALERT_SORTS = ["score", "newest"] as const;
+// "activity" orders by the end of the activity period: one engine run creates all alerts at once.
+export const ALERT_SORTS = ["score", "activity"] as const;
+export const ALERT_ASSIGNEE_FILTERS = ["me", "none"] as const;
 
-export const alertListQuerySchema = paginationQuerySchema.extend({
-  status: alertStatusSchema.optional(),
-  ruleCode: z
-    .string()
-    .regex(/^[A-Z_]{2,40}$/)
-    .optional(),
-  typology: typologySchema.optional(),
-  customerId: z.coerce.number().int().positive().optional(),
-  minScore: z.coerce.number().int().min(0).max(100).optional(),
-  sort: z.enum(ALERT_SORTS).default("score"),
-});
+export const alertListQuerySchema = paginationQuerySchema
+  .extend({
+    status: alertStatusSchema.optional(),
+    ruleCode: z
+      .string()
+      .regex(/^[A-Z0-9_]{2,40}$/)
+      .optional(),
+    typology: typologySchema.optional(),
+    customerId: z.coerce.number().int().positive().optional(),
+    minScore: z.coerce.number().int().min(0).max(100).optional(),
+    assignee: z.enum(ALERT_ASSIGNEE_FILTERS).optional(),
+    // Keeps alerts whose activity period overlaps this range; `periodFrom` inclusive, `periodTo` exclusive.
+    periodFrom: isoDateTimeSchema.optional(),
+    periodTo: isoDateTimeSchema.optional(),
+    sort: z.enum(ALERT_SORTS).default("score"),
+  })
+  .refine((q) => !q.periodFrom || !q.periodTo || new Date(q.periodFrom) < new Date(q.periodTo), {
+    message: "`periodFrom` must be earlier than `periodTo`",
+    path: ["periodFrom"],
+  });
 
 export type AlertListQuery = z.infer<typeof alertListQuerySchema>;
 
@@ -87,6 +126,7 @@ export const alertSummarySchema = z.object({
   score: z.number().int().min(0).max(100),
   status: alertStatusSchema,
   assigneeId: z.number().int().nullable(),
+  assigneeName: z.string().nullable(),
   summary: z.string(),
   periodStart: isoDateTimeSchema,
   periodEnd: isoDateTimeSchema,
@@ -119,6 +159,15 @@ export const alertDetailSchema = alertSummarySchema.extend({
     transactionCount: z.number().int(),
   }),
   transactions: z.array(transactionSchema),
+  // Set only for alerts closed as false positives.
+  closure: z
+    .object({
+      reason: alertCloseReasonSchema,
+      note: z.string(),
+      closedByName: z.string(),
+      closedAt: isoDateTimeSchema,
+    })
+    .nullable(),
 });
 
 export type AlertDetail = z.infer<typeof alertDetailSchema>;

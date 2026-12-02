@@ -10,6 +10,11 @@ const envSchema = z.object({
   // Number of reverse proxies in front of the API (Render adds one), used for client IPs.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
+  // Shared with the web app's proxy so its forwarded client address is trusted; empty means unset.
+  PROXY_SHARED_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(32, "PROXY_SHARED_SECRET must be at least 32 characters").optional(),
+  ),
 });
 
 export interface AppConfig {
@@ -21,6 +26,7 @@ export interface AppConfig {
   jwtAccessSecret: Uint8Array;
   trustProxyHops: number;
   loginRateLimit: number;
+  proxySharedSecret: string | undefined;
 }
 
 // Validates environment variables once at startup and fails with every problem listed, never values.
@@ -42,5 +48,6 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     jwtAccessSecret: new TextEncoder().encode(env.JWT_ACCESS_SECRET),
     trustProxyHops: env.TRUST_PROXY_HOPS,
     loginRateLimit: env.LOGIN_RATE_LIMIT,
+    proxySharedSecret: env.PROXY_SHARED_SECRET,
   };
 }

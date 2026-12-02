@@ -50,8 +50,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      # A random demo password per run keeps credentials out of the workflow file.
+      # Random secrets per run keep credentials out of the workflow file.
+      - name: Generate throwaway secrets
+        run: |
+          for name in DEMO_USER_PASSWORD JWT_ACCESS_SECRET; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
       - name: Migrate and seed a fresh database
-        run: DEMO_USER_PASSWORD="$(openssl rand -base64 24)" npm run db:reset
+        run: npm run db:reset
       - name: Run the rules engine on the seeded data
         run: npm run rules:run
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npm run test:e2e

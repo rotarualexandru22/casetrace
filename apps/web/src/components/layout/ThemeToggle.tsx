@@ -1,0 +1,19 @@
+"use client";
+
+import { MoonIcon, SunIcon } from "@/components/ui/icons";
+import { Button } from "@/components/ui/Button";
+import { useBrowserValue } from "@/hooks/use-client-value";
+import { applyTheme, currentTheme, THEME_EVENT, type Theme } from "@/lib/theme";
+
+// Switches between the light and dark theme and remembers the choice.
+export function ThemeToggle() {
+  const theme = useBrowserValue<Theme | null>(THEME_EVENT, currentTheme, null);
+  const next: Theme = theme === "dark" ? "light" : "dark";
+
+  return (
+    <Button variant="ghost" onClick={() => applyTheme(next)} aria-label={`Use ${next} theme`}>
+      {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+      <span className="hidden md:inline">{theme === "dark" ? "Light" : "Dark"}</span>
+    </Button>
+  );
+}

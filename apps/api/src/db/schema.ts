@@ -56,6 +56,14 @@ export const alertStatus = pgEnum("alert_status", [
   "escalated",
 ]);
 
+export const alertCloseReason = pgEnum("alert_close_reason", [
+  "explained_by_profile",
+  "documented_activity",
+  "duplicate",
+  "data_error",
+  "other",
+]);
+
 // Auto-increment primary key shared by every table.
 const id = () => bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity();
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
@@ -292,6 +300,11 @@ export const alerts = pgTable(
     periodStart: timestamp({ withTimezone: true }).notNull(),
     periodEnd: timestamp({ withTimezone: true }).notNull(),
     evidence: jsonb().notNull(),
+    // Filled together when an analyst closes the alert as a false positive.
+    closedReason: alertCloseReason(),
+    closedNote: text(),
+    closedById: bigint({ mode: "number" }).references(() => users.id),
+    closedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -301,6 +314,11 @@ export const alerts = pgTable(
     index("alerts_rule_id_idx").on(t.ruleId),
     check("alerts_score_range", sql`${t.score} BETWEEN 0 AND 100`),
     check("alerts_period_order", sql`${t.periodStart} <= ${t.periodEnd}`),
+    check(
+      "alerts_closure_complete",
+      sql`num_nonnulls(${t.closedReason}, ${t.closedNote}, ${t.closedById}, ${t.closedAt}) IN (0, 4)`,
+    ),
+    index("alerts_assignee_id_idx").on(t.assigneeId),
   ],
 );
 
