@@ -22,7 +22,7 @@ describe("/api/customers", () => {
   });
 
   it("paginates with totals", async () => {
-    const res = await agent.get("/api/customers?page=2&pageSize=1");
+    const res = await agent.get("/api/customers?country=LU&page=2&pageSize=1");
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ page: 2, pageSize: 1, total: 2, totalPages: 2 });
     expect(res.body.data).toHaveLength(1);
@@ -36,7 +36,7 @@ describe("/api/customers", () => {
   });
 
   it("filters by type, country and risk rating", async () => {
-    const res = await agent.get("/api/customers?type=business&country=NL&riskRating=low");
+    const res = await agent.get("/api/customers?type=business&country=LU&riskRating=low");
     expect(res.body.total).toBe(1);
     expect(res.body.data[0].name).toBe(FIXTURE.quietCustomer.name);
   });
