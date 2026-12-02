@@ -1,0 +1,42 @@
+name: Seed demo database
+
+# Manual only: replaces the hosted demo data with the synthetic dataset and demo users.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "seed production" to replace all demo data'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: Migrate and seed
+    if: inputs.confirm == 'seed production' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Apply migrations and seed
+        run: npm run db:migrate && npm run db:seed
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DIRECT_DATABASE_URL }}
+          DEMO_USER_PASSWORD: ${{ secrets.DEMO_USER_PASSWORD }}
+          ALLOW_REMOTE_SEED: "true"

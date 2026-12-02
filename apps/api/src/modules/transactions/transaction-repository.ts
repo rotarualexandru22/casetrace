@@ -1,0 +1,55 @@
+import type { TransactionListQuery } from "@casetrace/shared";
+import { and, count, desc, eq, gte, lt, type SQL } from "drizzle-orm";
+import type { DbOrTx } from "../../db/client.js";
+import { accounts, counterparties, transactions } from "../../db/schema.js";
+import { offsetFor } from "../../utils/pagination.js";
+
+// One customer's transactions plus the optional filters; `from` inclusive, `to` exclusive.
+function filters(customerId: number, query: TransactionListQuery): SQL | undefined {
+  return and(
+    eq(accounts.customerId, customerId),
+    query.from ? gte(transactions.bookedAt, new Date(query.from)) : undefined,
+    query.to ? lt(transactions.bookedAt, new Date(query.to)) : undefined,
+    query.channel ? eq(transactions.channel, query.channel) : undefined,
+    query.direction ? eq(transactions.direction, query.direction) : undefined,
+  );
+}
+
+// Newest first; the id breaks ties so pages never overlap or skip rows.
+export async function listCustomerTransactions(
+  db: DbOrTx,
+  customerId: number,
+  query: TransactionListQuery,
+) {
+  const where = filters(customerId, query);
+  const [rows, [totals]] = await Promise.all([
+    db
+      .select({
+        id: transactions.id,
+        accountId: transactions.accountId,
+        direction: transactions.direction,
+        amount: transactions.amount,
+        currency: transactions.currency,
+        channel: transactions.channel,
+        reference: transactions.reference,
+        bookedAt: transactions.bookedAt,
+        counterpartyId: counterparties.id,
+        counterpartyName: counterparties.name,
+        counterpartyCountry: counterparties.country,
+        counterpartyType: counterparties.type,
+      })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .leftJoin(counterparties, eq(counterparties.id, transactions.counterpartyId))
+      .where(where)
+      .orderBy(desc(transactions.bookedAt), desc(transactions.id))
+      .limit(query.pageSize)
+      .offset(offsetFor(query)),
+    db
+      .select({ total: count() })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .where(where),
+  ]);
+  return { rows, total: totals?.total ?? 0 };
+}
