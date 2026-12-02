@@ -5,7 +5,7 @@ import { Fragment, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Table, Td, Th } from "@/components/ui/Table";
 import { formatDateTime, formatMoney, sumAmounts } from "@/lib/format";
-import type { Schedule } from "./evidence";
+import type { Grouping, Schedule } from "./evidence";
 import { CHANNEL_LABELS } from "./labels";
 import { TestKey } from "./TestKey";
 
@@ -37,14 +37,27 @@ function counterpartyText(tx: Transaction): string {
   return tx.channel === "cash" ? "Cash (no counterparty)" : "No counterparty";
 }
 
-// Splits rows into named groups, keeping the order of first appearance.
-function groupRows(rows: Transaction[], groupOf?: (tx: Transaction) => string) {
-  const groups = new Map<string, Transaction[]>();
+// Splits rows into groups, keeping the order of first appearance.
+function groupRows(rows: Transaction[], grouping?: Grouping) {
+  const groups = new Map<string, { key: string; name: string; rows: Transaction[] }>();
   for (const row of rows) {
-    const name = groupOf?.(row) ?? "";
-    groups.set(name, [...(groups.get(name) ?? []), row]);
+    const name = grouping?.groupOf(row) ?? "";
+    const key = grouping?.keyOf?.(row) ?? name;
+    const group = groups.get(key) ?? { key, name, rows: [] };
+    group.rows.push(row);
+    groups.set(key, group);
   }
-  return [...groups];
+  return [...groups.values()];
+}
+
+// A group's sum; money in and out are shown apart when a group holds both.
+function groupAmount(rows: Transaction[]): string {
+  const sum = (list: Transaction[]) =>
+    formatMoney(sumAmounts(list.map((tx) => tx.amount)), rows[0]?.currency);
+  const incoming = rows.filter((tx) => tx.direction === "in");
+  const outgoing = rows.filter((tx) => tx.direction === "out");
+  if (!incoming.length || !outgoing.length) return sum(rows);
+  return `In ${sum(incoming)} · Out ${sum(outgoing)}`;
 }
 
 export function TransactionSchedule({ schedule }: { schedule: Schedule }) {
@@ -91,8 +104,8 @@ export function TransactionSchedule({ schedule }: { schedule: Schedule }) {
             </tr>
           </thead>
           <tbody>
-            {groupRows(schedule.rows, grouping?.groupOf).map(([name, rows]) => (
-              <Fragment key={name}>
+            {groupRows(schedule.rows, grouping).map(({ key, name, rows }) => (
+              <Fragment key={key}>
                 {name && (
                   <tr className="bg-band">
                     <th
@@ -103,7 +116,7 @@ export function TransactionSchedule({ schedule }: { schedule: Schedule }) {
                       {name} <span className="text-ink-secondary">({rows.length})</span>
                     </th>
                     <td className="border-b border-rule-hair px-2 py-1 text-right font-semibold whitespace-nowrap">
-                      {formatMoney(sumAmounts(rows.map((tx) => tx.amount)), rows[0]?.currency)}
+                      {groupAmount(rows)}
                     </td>
                     <td className="border-b border-rule-hair" />
                   </tr>

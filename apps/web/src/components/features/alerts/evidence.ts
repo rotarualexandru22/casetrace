@@ -14,7 +14,10 @@ export interface EvidenceTest {
 export interface Grouping {
   id: string;
   label: string;
+  // The heading of a row's group; an empty heading leaves rows ungrouped.
   groupOf: (tx: Transaction) => string;
+  // Tells apart groups that share a heading.
+  keyOf?: (tx: Transaction) => string;
 }
 
 export interface Schedule {
@@ -53,6 +56,14 @@ const total = (label: string, rows: Transaction[]) => ({
   label,
   amount: sumAmounts(amounts(rows)),
 });
+// Money in and money out are never added into one figure.
+const directionTotals = (rows: Transaction[]) =>
+  [
+    { label: "Total in", rows: incoming(rows) },
+    { label: "Total out", rows: outgoing(rows) },
+  ]
+    .filter((side) => side.rows.length > 0)
+    .map((side) => total(side.label, side.rows));
 const byAmount = (rows: Transaction[]) =>
   [...rows].sort((a, b) => Number(toCents(b.amount) - toCents(a.amount)) || a.id - b.id);
 
@@ -191,6 +202,7 @@ const RULES: Record<string, (alert: AlertDetail) => EvidenceModel | undefined> =
               id: "sender",
               label: "By sender",
               groupOf: (tx) => tx.counterparty?.name ?? "Unknown",
+              keyOf: (tx) => String(tx.counterparty?.id ?? "unknown"),
             },
             { id: "date", label: "By date", groupOf: () => "" },
           ],
@@ -230,7 +242,7 @@ const RULES: Record<string, (alert: AlertDetail) => EvidenceModel | undefined> =
             title: "Payments by country",
             rows: alert.transactions,
             keysFor: keyFor,
-            totals: [total("Total", alert.transactions)],
+            totals: directionTotals(alert.transactions),
             groupings: [
               {
                 id: "country",
@@ -303,6 +315,7 @@ const RULES: Record<string, (alert: AlertDetail) => EvidenceModel | undefined> =
       minQuarterlyInflowEur: count,
       minForeignOutflowShare: count,
       maxOperatingPayments: count,
+      evidenceTransactions: count,
     }),
     (m, p, alert) => ({
       tests: [
@@ -339,7 +352,10 @@ const RULES: Record<string, (alert: AlertDetail) => EvidenceModel | undefined> =
           totals: [],
         },
       ],
-      caveat: `Partial evidence: the ${alert.transactions.length} largest transactions of ${m.quarter} are attached. The quarter's transaction count is not stored.`,
+      // Fewer rows than the rule's limit means the whole quarter is attached.
+      ...(alert.transactions.length >= p.evidenceTransactions && {
+        caveat: `Evidence may be partial: the rule attaches at most the ${p.evidenceTransactions} largest transactions of ${m.quarter}, and the quarter's transaction count is not stored.`,
+      }),
     }),
   ),
 

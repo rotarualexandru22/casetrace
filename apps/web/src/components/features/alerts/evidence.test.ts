@@ -17,7 +17,7 @@ function tx(id: number, amount: string, over: Partial<Transaction> = {}): Transa
   };
 }
 
-const party = (country: string): Transaction["counterparty"] => ({
+const party = (country: string): NonNullable<Transaction["counterparty"]> => ({
   id: 1,
   name: "Example Ltd",
   country,
@@ -105,6 +105,37 @@ describe("buildEvidence", () => {
     const schedule = model.schedules[0];
     expect(schedule?.rows.map((row) => schedule.keysFor(row))).toEqual([["A"], ["B"]]);
     expect(model.note).toContain("30 Oct 2026");
+    expect(schedule?.totals).toEqual([{ label: "Total in", amount: "30.00" }]);
+  });
+
+  it("never nets money in against money out", () => {
+    const model = buildEvidence(
+      alert(
+        "HIGH_RISK_JURISDICTION",
+        { payments: 2, callForActionPayments: 0, listsAsOf: "2026-10-30" },
+        { callForAction: [], increasedMonitoring: ["LB"], minAmountEur: 0 },
+        [
+          tx(1, "10.00", { counterparty: party("LB") }),
+          tx(2, "20.00", { direction: "out", counterparty: party("LB") }),
+        ],
+      ),
+    );
+    expect(model.schedules[0]?.totals).toEqual([
+      { label: "Total in", amount: "10.00" },
+      { label: "Total out", amount: "20.00" },
+    ]);
+  });
+
+  it("keeps funnel senders with the same name apart", () => {
+    const sender = (id: number) => ({ ...party("LU"), id });
+    const model = buildEvidence(
+      alert("FUNNEL", { peakSendersWithinWindow: 2, windowDays: 14 }, { minDistinctSenders: 2 }, [
+        tx(1, "10.00", { counterparty: sender(1) }),
+        tx(2, "20.00", { counterparty: sender(2) }),
+      ]),
+    );
+    const grouping = model.schedules[0]?.groupings?.[0];
+    expect(new Set(model.schedules[0]?.rows.map((row) => grouping?.keyOf?.(row))).size).toBe(2);
   });
 
   it("keys only foreign outgoing money for shell companies", () => {
@@ -118,7 +149,12 @@ describe("buildEvidence", () => {
           foreignOutflow: "120000.00",
           operatingPayments: 0,
         },
-        { minQuarterlyInflowEur: 100_000, minForeignOutflowShare: 0.5, maxOperatingPayments: 0 },
+        {
+          minQuarterlyInflowEur: 100_000,
+          minForeignOutflowShare: 0.5,
+          maxOperatingPayments: 0,
+          evidenceTransactions: 15,
+        },
         [
           tx(1, "50.00", { direction: "out", counterparty: party("CY") }),
           tx(2, "40.00", { direction: "out", counterparty: party("LU") }),
@@ -128,6 +164,8 @@ describe("buildEvidence", () => {
     const schedule = model.schedules[0];
     expect(schedule?.rows.map((row) => schedule.keysFor(row))).toEqual([["C"], []]);
     expect(model.tests[2]?.observed).toContain("80.0%");
+    // Two rows under a limit of fifteen: nothing was left out.
+    expect(model.caveat).toBeUndefined();
   });
 
   it("falls back to the stored figures when the shape is unknown", () => {
