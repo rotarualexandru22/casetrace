@@ -79,6 +79,7 @@ Run from the project root.
 | `npm run db:migrate` | Apply pending migrations |
 | `npm run db:seed` | Replace all data with the synthetic dataset (local databases only) |
 | `npm run db:reset` | Drop everything, migrate and seed in one step (local databases only) |
+| `npm run rules:run` | Run every enabled rule over the 12 months up to the latest transaction |
 
 ## API
 
@@ -95,8 +96,29 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/customers` | Signed in | Paginated customers; filters `search`, `country`, `type`, `riskRating` |
 | `GET /api/customers/:id` | Signed in | One customer with accounts |
 | `GET /api/customers/:id/transactions` | Signed in | Paginated transactions, newest first; filters `from`, `to`, `channel`, `direction` |
+| `GET /api/rules` | Signed in | Detection rules with their current parameters |
+| `POST /api/rules/runs` | Admin | Run the rules engine, optionally over `{ from, to }` |
+| `GET /api/rules/runs` | Admin | Recent engine runs |
+| `GET /api/alerts` | Signed in | Paginated alerts; filters `status`, `ruleCode`, `typology`, `customerId`, `minScore`; sort `score` or `newest` |
+| `GET /api/alerts/:id` | Signed in | One alert with its evidence and flagged transactions |
 
 Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
+
+## Rules engine
+
+Each rule is a TypeScript module with a Zod schema for its parameters and a parameterised SQL query that returns hits with evidence (a plain-language summary, the metrics, the thresholds used and the transactions involved). Thresholds are stored per rule in the database and versioned. The engine runs every enabled rule in one database transaction; each alert has a rule-specific dedupe key with a unique constraint, so running the engine again never duplicates an alert. An advisory lock allows only one run at a time.
+
+| Rule | Fires when | Red flags from |
+|---|---|---|
+| Structuring | 3+ cash deposits between €9,000 and €9,999.99 within 7 days | [Reg. (EU) 2018/1672](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32018R1672), [AMLR (EU) 2024/1624](https://eur-lex.europa.eu/eli/reg/2024/1624/oj), [EBA risk factor guidelines](https://www.eba.europa.eu/legacy/regulation-and-policy/regulatory-activities/anti-money-laundering-and-countering-financing-1) |
+| Pass-through | An individual's inflow of €2,000+ is 80%+ paid out within 24 hours, twice within 90 days (each outflow counts for one inflow only) | [FATF/Egmont/INTERPOL cyber-enabled fraud](https://www.fatf-gafi.org/en/publications/Methodsandtrends/illicit-financial-flows-cyber-enabled-fraud.html), [Europol money muling](https://www.europol.europa.eu/operations-services-and-innovation/public-awareness-and-prevention-guides/money-muling) |
+| Many-to-one funnel | 10+ distinct private senders within 14 days | [FATF/Egmont/INTERPOL cyber-enabled fraud](https://www.fatf-gafi.org/en/publications/Methodsandtrends/illicit-financial-flows-cyber-enabled-fraud.html) |
+| High-risk jurisdiction | Any transaction with a counterparty in a country on the FATF lists (30 Oct 2026 snapshot) | [FATF call for action](https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/call-for-action-october-2026.html), [FATF increased monitoring](https://www.fatf-gafi.org/en/publications/High-risk-and-other-monitored-jurisdictions/increased-monitoring-october-2026.html) |
+| Profile deviation | Monthly turnover above 3× the declared monthly volume | [AMLR (EU) 2024/1624](https://eur-lex.europa.eu/eli/reg/2024/1624/oj), [EBA risk factor guidelines](https://www.eba.europa.eu/legacy/regulation-and-policy/regulatory-activities/anti-money-laundering-and-countering-financing-1) |
+| Shell company | A business takes in €100,000+ in a quarter with no payroll, utility or tax payments and sends most funds abroad | [FATF/Egmont concealment of beneficial ownership](https://www.fatf-gafi.org/en/publications/Methodsandtrends/Concealment-beneficial-ownership.html), [FATF/Egmont TBML indicators](https://www.fatf-gafi.org/en/publications/Methodsandtrends/Trade-based-money-laundering-indicators.html) |
+| P2P crypto | 8+ P2P inflows of up to €1,000 with crypto references within 7 days, then a transfer to a crypto exchange | [FATF virtual asset red flags](https://www.fatf-gafi.org/en/publications/Methodsandtrends/Virtual-assets-red-flag-indicators.html), [FATF stablecoins and unhosted wallets](https://www.fatf-gafi.org/en/publications/Virtualassets/targeted-report-stablecoins-unhosted-wallets.html) |
+
+On the synthetic dataset every injected customer is caught by the rule for its typology, and customers without an injected typology are flagged only by the deliberate look-alikes; a test checks both against the hidden labels on every CI run. Window arithmetic is done in hours or explicit UTC calendar units, so results do not depend on the database time zone. Alert evidence is a snapshot: later runs never rewrite it.
 
 ## Deployment
 

@@ -3,6 +3,7 @@ import { getDatabaseUrl } from "../database-url.js";
 import { assertLocalDatabase } from "../local-guard.js";
 import { generateDataset } from "../seed/generate-dataset.js";
 import { seedDatabase } from "../seed/seed-database.js";
+import { ensureRules } from "../../rules-engine/engine.js";
 import { getDemoPassword, seedUsers } from "../seed/seed-users.js";
 
 const url = getDatabaseUrl();
@@ -14,6 +15,7 @@ const { db, pool } = createDb(url);
 try {
   const summary = await seedDatabase(db, generateDataset());
   const userCount = await seedUsers(db, password);
+  await ensureRules(db);
   console.log("Seeded synthetic data:", { ...summary, users: userCount });
 } finally {
   await pool.end();

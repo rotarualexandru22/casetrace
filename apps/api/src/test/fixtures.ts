@@ -20,7 +20,7 @@ export async function insertFixtures(db: Db): Promise<{ historyId: number; quiet
       {
         type: "individual",
         name: FIXTURE.customerWithHistory.name,
-        country: "DE",
+        country: "LU",
         riskRating: "medium",
         declaredActivity: "Teacher",
         expectedMonthlyVolume: "5000.00",
@@ -29,7 +29,7 @@ export async function insertFixtures(db: Db): Promise<{ historyId: number; quiet
       {
         type: "business",
         name: FIXTURE.quietCustomer.name,
-        country: "NL",
+        country: "LU",
         riskRating: "low",
         declaredActivity: "Logistics",
         expectedMonthlyVolume: "90000.00",

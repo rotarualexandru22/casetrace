@@ -9,6 +9,8 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -45,6 +47,14 @@ export const typology = pgEnum("typology", [
   "p2p_crypto",
 ]);
 export const userRole = pgEnum("user_role", ["analyst", "qa", "admin"]);
+export const ruleSeverity = pgEnum("rule_severity", ["low", "medium", "high"]);
+export const ruleRunStatus = pgEnum("rule_run_status", ["running", "completed", "failed"]);
+export const alertStatus = pgEnum("alert_status", [
+  "open",
+  "in_review",
+  "closed_false_positive",
+  "escalated",
+]);
 
 // Auto-increment primary key shared by every table.
 const id = () => bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity();
@@ -217,5 +227,96 @@ export const auditLog = pgTable(
     index("audit_log_entity_idx").on(t.entityType, t.entityId),
     index("audit_log_actor_id_idx").on(t.actorId),
     index("audit_log_at_idx").on(t.at),
+  ],
+);
+
+// Detection rules. Logic lives in code (rules-engine/rules); thresholds live here as versioned params.
+export const rules = pgTable(
+  "rules",
+  {
+    id: id(),
+    code: text().notNull(),
+    name: text().notNull(),
+    typology: typology().notNull(),
+    description: text().notNull(),
+    severity: ruleSeverity().notNull(),
+    params: jsonb().notNull(),
+    enabled: boolean().notNull().default(true),
+    version: smallint().notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("rules_code_key").on(t.code),
+    check("rules_version_positive", sql`${t.version} > 0`),
+  ],
+);
+
+// One execution of the engine over a time window.
+export const ruleRuns = pgTable(
+  "rule_runs",
+  {
+    id: id(),
+    status: ruleRunStatus().notNull().default("running"),
+    windowStart: timestamp({ withTimezone: true }).notNull(),
+    windowEnd: timestamp({ withTimezone: true }).notNull(),
+    triggeredById: bigint({ mode: "number" }).references(() => users.id),
+    alertsCreated: bigint({ mode: "number" }).notNull().default(0),
+    error: text(),
+    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [check("rule_runs_window_order", sql`${t.windowStart} < ${t.windowEnd}`)],
+);
+
+// A rule hit for one customer, with the evidence that explains why it fired.
+export const alerts = pgTable(
+  "alerts",
+  {
+    id: id(),
+    ruleId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => rules.id),
+    ruleVersion: smallint().notNull(),
+    runId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => ruleRuns.id),
+    customerId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => customers.id),
+    score: smallint().notNull(),
+    status: alertStatus().notNull().default("open"),
+    assigneeId: bigint({ mode: "number" }).references(() => users.id),
+    // Rule-specific identity of the suspicious activity, so a re-run never duplicates an alert.
+    dedupeKey: text().notNull(),
+    periodStart: timestamp({ withTimezone: true }).notNull(),
+    periodEnd: timestamp({ withTimezone: true }).notNull(),
+    evidence: jsonb().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("alerts_dedupe_key").on(t.dedupeKey),
+    index("alerts_status_score_idx").on(t.status, t.score),
+    index("alerts_customer_id_idx").on(t.customerId),
+    index("alerts_rule_id_idx").on(t.ruleId),
+    check("alerts_score_range", sql`${t.score} BETWEEN 0 AND 100`),
+    check("alerts_period_order", sql`${t.periodStart} <= ${t.periodEnd}`),
+  ],
+);
+
+// The transactions an alert points to.
+export const alertTransactions = pgTable(
+  "alert_transactions",
+  {
+    alertId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => alerts.id),
+    transactionId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => transactions.id),
+  },
+  (t) => [
+    primaryKey({ name: "alert_transactions_pkey", columns: [t.alertId, t.transactionId] }),
+    index("alert_transactions_transaction_id_idx").on(t.transactionId),
   ],
 );
