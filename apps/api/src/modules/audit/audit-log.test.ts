@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auditLog } from "../../db/schema.js";
 import { createTestApp, type TestApp } from "../../test/test-app.js";
@@ -47,5 +47,9 @@ describe("audit log", () => {
 
   it("rejects deletes", async () => {
     await expect(t.ctx.db.delete(auditLog).where(eq(auditLog.id, entryId))).rejects.toThrow();
+  });
+
+  it("rejects truncation", async () => {
+    await expect(t.ctx.db.execute(sql`TRUNCATE audit_log`)).rejects.toThrow();
   });
 });
