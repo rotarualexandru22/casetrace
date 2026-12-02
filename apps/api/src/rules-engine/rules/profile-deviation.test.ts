@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addTransactions, makeCustomer, windowFor } from "../../test/factory.js";
+import { addTransactions, makeAccount, makeCustomer, windowFor } from "../../test/factory.js";
 import { createTestApp, type TestApp } from "../../test/test-app.js";
 import { profileDeviationRule } from "./profile-deviation.js";
 
@@ -39,5 +39,18 @@ describe("PROFILE_DEVIATION", () => {
 
   it("does not fire at exactly three times the declared volume", async () => {
     expect(await run(await customerWithJulyTurnover("10000.00", "5000.00"))).toHaveLength(0);
+  });
+  it("adds up turnover across all of the customer's accounts", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db, {
+      expectedMonthlyVolume: "5000.00",
+    });
+    const second = await makeAccount(t.ctx.db, customerId);
+    await addTransactions(t.ctx.db, [
+      { accountId, direction: "in", amount: "8000.00", at: "2026-07-05T10:00:00Z" },
+      { accountId: second, direction: "out", amount: "8000.00", at: "2026-07-06T10:00:00Z" },
+    ]);
+    const hits = await run(customerId);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.transactionIds).toHaveLength(2);
   });
 });

@@ -27,7 +27,7 @@ const row = z.object({
 });
 
 // A business with high turnover but none of the costs of a real business (salaries, utilities,
-// taxes), whose money mostly leaves the country. Evaluated per calendar quarter.
+// taxes), whose money mostly leaves the country. Evaluated per customer (all accounts) and UTC quarter.
 export const shellCompanyRule = defineRule<Params>({
   code: "SHELL_COMPANY",
   name: "Shell company indicators",
@@ -47,7 +47,7 @@ export const shellCompanyRule = defineRule<Params>({
       db,
       sql`
         WITH quarterly AS (
-          SELECT a.customer_id, a.id AS account_id,
+          SELECT a.customer_id,
                  date_trunc('quarter', t.booked_at, 'UTC') AS quarter,
                  COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'in'), 0) AS inflow,
                  COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'out'), 0) AS outflow,
@@ -65,16 +65,17 @@ export const shellCompanyRule = defineRule<Params>({
             AND t.booked_at >= ${window.from}::timestamptz
             AND t.booked_at < ${window.to}::timestamptz
             ${customerFilter(window, sql`a.customer_id`)}
-          GROUP BY a.customer_id, a.id, date_trunc('quarter', t.booked_at, 'UTC')
+          GROUP BY a.customer_id, date_trunc('quarter', t.booked_at, 'UTC')
         )
         SELECT q.customer_id, q.quarter, q.inflow::text AS inflow, q.outflow::text AS outflow,
                q.foreign_outflow::text AS foreign_outflow, q.operating_payments,
                q.first_at, q.last_at,
                (SELECT array_agg(x.id ORDER BY x.amount DESC, x.id)
                 FROM (SELECT t.id, t.amount FROM transactions t
-                      WHERE t.account_id = q.account_id
+                      JOIN accounts a ON a.id = t.account_id
+                      WHERE a.customer_id = q.customer_id
                         AND t.booked_at >= GREATEST(q.quarter, ${window.from}::timestamptz)
-                        AND t.booked_at < LEAST(q.quarter + interval '3 months', ${window.to}::timestamptz)
+                        AND t.booked_at < LEAST(date_add(q.quarter, interval '3 months', 'UTC'), ${window.to}::timestamptz)
                       ORDER BY t.amount DESC, t.id
                       LIMIT ${p.evidenceTransactions}::int) x) AS transaction_ids
         FROM quarterly q

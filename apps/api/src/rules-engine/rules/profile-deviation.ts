@@ -25,7 +25,8 @@ const row = z.object({
   transaction_ids: idList,
 });
 
-// Monthly turnover (money in plus money out) far above what the customer declared at onboarding.
+// Monthly turnover (money in plus money out, across all the customer's accounts) far above what the
+// customer declared at onboarding. Months are calendar months in UTC.
 export const profileDeviationRule = defineRule<Params>({
   code: "PROFILE_DEVIATION",
   name: "Turnover far above the declared profile",
@@ -40,7 +41,7 @@ export const profileDeviationRule = defineRule<Params>({
       db,
       sql`
         WITH monthly AS (
-          SELECT a.customer_id, a.id AS account_id,
+          SELECT a.customer_id,
                  date_trunc('month', t.booked_at, 'UTC') AS month,
                  SUM(t.amount) AS turnover, COUNT(*) AS transaction_count,
                  MIN(t.booked_at) AS first_at, MAX(t.booked_at) AS last_at
@@ -49,7 +50,7 @@ export const profileDeviationRule = defineRule<Params>({
           WHERE t.booked_at >= ${window.from}::timestamptz
             AND t.booked_at < ${window.to}::timestamptz
             ${customerFilter(window, sql`a.customer_id`)}
-          GROUP BY a.customer_id, a.id, date_trunc('month', t.booked_at, 'UTC')
+          GROUP BY a.customer_id, date_trunc('month', t.booked_at, 'UTC')
         )
         SELECT m.customer_id, m.month, m.turnover::text AS turnover,
                c.expected_monthly_volume::text AS expected,
@@ -57,9 +58,10 @@ export const profileDeviationRule = defineRule<Params>({
                m.transaction_count, m.first_at, m.last_at,
                (SELECT array_agg(x.id ORDER BY x.amount DESC, x.id)
                 FROM (SELECT t.id, t.amount FROM transactions t
-                      WHERE t.account_id = m.account_id
+                      JOIN accounts a ON a.id = t.account_id
+                      WHERE a.customer_id = m.customer_id
                         AND t.booked_at >= GREATEST(m.month, ${window.from}::timestamptz)
-                        AND t.booked_at < LEAST(m.month + interval '1 month', ${window.to}::timestamptz)
+                        AND t.booked_at < LEAST(date_add(m.month, interval '1 month', 'UTC'), ${window.to}::timestamptz)
                       ORDER BY t.amount DESC, t.id
                       LIMIT ${p.evidenceTransactions}::int) x) AS transaction_ids
         FROM monthly m

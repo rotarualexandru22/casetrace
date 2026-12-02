@@ -30,16 +30,17 @@ export async function makeCustomer(
     })
     .returning({ id: customers.id });
   if (!customer) throw new Error("Fixture customer not created");
+  return { customerId: customer.id, accountId: await makeAccount(db, customer.id) };
+}
+
+// Opens one more EUR account for an existing customer.
+export async function makeAccount(db: DbOrTx, customerId: number): Promise<number> {
   const [account] = await db
     .insert(accounts)
-    .values({
-      customerId: customer.id,
-      iban: uniqueRef("XX"),
-      openedAt: new Date("2020-01-01T00:00:00Z"),
-    })
+    .values({ customerId, iban: uniqueRef("XX"), openedAt: new Date("2020-01-01T00:00:00Z") })
     .returning({ id: accounts.id });
   if (!account) throw new Error("Fixture account not created");
-  return { customerId: customer.id, accountId: account.id };
+  return account.id;
 }
 
 export async function makeCounterparty(

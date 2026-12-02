@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addTransactions, makeCounterparty, makeCustomer, windowFor } from "../../test/factory.js";
+import {
+  addTransactions,
+  makeAccount,
+  makeCounterparty,
+  makeCustomer,
+  windowFor,
+} from "../../test/factory.js";
 import { createTestApp, type TestApp } from "../../test/test-app.js";
 import { shellCompanyRule } from "./shell-company.js";
 
@@ -81,6 +87,21 @@ describe("SHELL_COMPANY", () => {
         amount: "140000.00",
         at: "2026-04-11T10:00:00Z",
         counterpartyId: foreign,
+      },
+    ]);
+    expect(await run(customerId)).toHaveLength(0);
+  });
+  it("counts payroll paid from the company's other account", async () => {
+    const { customerId } = await tradingCompany();
+    const payroll = await makeAccount(t.ctx.db, customerId);
+    const employee = await makeCounterparty(t.ctx.db, { type: "individual" });
+    await addTransactions(t.ctx.db, [
+      {
+        accountId: payroll,
+        direction: "out",
+        amount: "2800.00",
+        at: "2026-05-28T06:00:00Z",
+        counterpartyId: employee,
       },
     ]);
     expect(await run(customerId)).toHaveLength(0);
