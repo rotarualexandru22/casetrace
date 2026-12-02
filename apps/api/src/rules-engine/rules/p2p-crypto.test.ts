@@ -75,4 +75,53 @@ describe("P2P_CRYPTO", () => {
     await exchangeTransfer(accountId);
     expect(await run(customerId)).toHaveLength(0);
   });
+  it("does not fire on a slow drip of one payment a week", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db);
+    const senders = await Promise.all(
+      Array.from({ length: 8 }, () => makeCounterparty(t.ctx.db, { type: "individual" })),
+    );
+    await addTransactions(
+      t.ctx.db,
+      senders.map((counterpartyId, i) => ({
+        accountId,
+        direction: "in" as const,
+        amount: "150.00",
+        at: new Date(Date.UTC(2026, 8, 1 + i * 7, 12)).toISOString(),
+        channel: "p2p" as const,
+        counterpartyId,
+        reference: "BTC",
+      })),
+    );
+    await addTransactions(t.ctx.db, [
+      {
+        accountId,
+        direction: "out",
+        amount: "1100.00",
+        at: "2026-10-22T10:00:00Z",
+        counterpartyId: exchange,
+      },
+    ]);
+    expect(await run(customerId)).toHaveLength(0);
+  });
+
+  it("ignores payments above the size cap", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db);
+    const senders = await Promise.all(
+      Array.from({ length: 8 }, () => makeCounterparty(t.ctx.db, { type: "individual" })),
+    );
+    await addTransactions(
+      t.ctx.db,
+      senders.map((counterpartyId, i) => ({
+        accountId,
+        direction: "in" as const,
+        amount: "1500.00",
+        at: new Date(Date.UTC(2026, 7, 1, i * 12)).toISOString(),
+        channel: "p2p" as const,
+        counterpartyId,
+        reference: "USDT",
+      })),
+    );
+    await exchangeTransfer(accountId);
+    expect(await run(customerId)).toHaveLength(0);
+  });
 });
