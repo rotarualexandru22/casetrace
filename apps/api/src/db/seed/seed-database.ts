@@ -3,10 +3,13 @@ import type { Db } from "../client.js";
 import { accounts, counterparties, customers, syntheticLabels, transactions } from "../schema.js";
 import type { Dataset } from "./types.js";
 
-// Rows per INSERT; keeps each statement well under the 65,535 parameter limit.
-const BATCH_SIZE = 5000;
+// Postgres accepts at most 65,535 bind parameters per statement.
+const MAX_PARAMETERS = 65_535;
 
-function chunk<T>(rows: T[], size: number): T[][] {
+// Splits rows into INSERT batches that stay under the parameter limit for their column count.
+function chunk<T extends object>(rows: T[]): T[][] {
+  const columns = rows[0] ? Object.keys(rows[0]).length : 1;
+  const size = Math.max(1, Math.floor(MAX_PARAMETERS / columns));
   const parts: T[][] = [];
   for (let i = 0; i < rows.length; i += size) parts.push(rows.slice(i, i + size));
   return parts;
@@ -30,10 +33,7 @@ export async function seedDatabase(db: Db, dataset: Dataset): Promise<SeedSummar
       sql`TRUNCATE synthetic_labels, transactions, counterparties, accounts, customers RESTART IDENTITY`,
     );
 
-    for (const part of chunk(
-      dataset.customers.map((c, i) => ({ id: toId(i), ...c })),
-      BATCH_SIZE,
-    )) {
+    for (const part of chunk(dataset.customers.map((c, i) => ({ id: toId(i), ...c })))) {
       await tx.insert(customers).overridingSystemValue().values(part);
     }
 
@@ -42,12 +42,12 @@ export async function seedDatabase(db: Db, dataset: Dataset): Promise<SeedSummar
       customerId: toId(customerIndex),
       ...a,
     }));
-    for (const part of chunk(accountRows, BATCH_SIZE)) {
+    for (const part of chunk(accountRows)) {
       await tx.insert(accounts).overridingSystemValue().values(part);
     }
 
     const counterpartyRows = dataset.counterparties.map((c, i) => ({ id: toId(i), ...c }));
-    for (const part of chunk(counterpartyRows, BATCH_SIZE)) {
+    for (const part of chunk(counterpartyRows)) {
       await tx.insert(counterparties).overridingSystemValue().values(part);
     }
 
@@ -59,7 +59,7 @@ export async function seedDatabase(db: Db, dataset: Dataset): Promise<SeedSummar
         ...t,
       }),
     );
-    for (const part of chunk(transactionRows, BATCH_SIZE)) {
+    for (const part of chunk(transactionRows)) {
       await tx.insert(transactions).overridingSystemValue().values(part);
     }
 
@@ -68,7 +68,7 @@ export async function seedDatabase(db: Db, dataset: Dataset): Promise<SeedSummar
       customerId: toId(customerIndex),
       typology,
     }));
-    for (const part of chunk(labelRows, BATCH_SIZE)) {
+    for (const part of chunk(labelRows)) {
       await tx.insert(syntheticLabels).overridingSystemValue().values(part);
     }
 
