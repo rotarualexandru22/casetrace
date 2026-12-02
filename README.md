@@ -60,6 +60,7 @@ All variables live in a single `.env` file in the project root. It is never comm
 | `LOGIN_RATE_LIMIT` | API | Login attempts per IP per 15 minutes, default `10` |
 
 A random secret can be generated with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
+| `DATABASE_URL` | API, migrations, seed | PostgreSQL connection string; percent-encode special characters in the password |
 
 ## Scripts
 
