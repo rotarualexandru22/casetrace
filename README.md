@@ -50,7 +50,16 @@ All variables live in a single `.env` file in the project root. It is never comm
 | `POSTGRES_USER` | Docker Compose | Local database user |
 | `POSTGRES_PASSWORD` | Docker Compose | Local database password |
 | `POSTGRES_DB` | Docker Compose | Local database name |
-| `DATABASE_URL` | API, migrations, seed | PostgreSQL connection string; percent-encode special characters in the password |
+| `DATABASE_URL` | API, migrations, seed, tests | PostgreSQL connection string; percent-encode special characters in the password |
+| `JWT_ACCESS_SECRET` | API | Signing key for access tokens, at least 32 random characters |
+| `DEMO_USER_PASSWORD` | Seed | Password for the seeded demo users, at least 12 characters |
+| `NODE_ENV` | API | `development` (default), `test` or `production`; production enables secure cookies |
+| `PORT` | API | HTTP port, default `4000` |
+| `LOG_LEVEL` | API | pino log level, default `info` |
+| `TRUST_PROXY_HOPS` | API | Reverse proxies in front of the API, used for client IPs; default `0` |
+| `LOGIN_RATE_LIMIT` | API | Login attempts per IP per 15 minutes, default `10` |
+
+A random secret can be generated with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
 
 ## Scripts
 
@@ -63,13 +72,31 @@ Run from the project root.
 | `npm run build` | Builds shared, API and web, in that order |
 | `npm run lint` | ESLint in every workspace |
 | `npm run typecheck` | `tsc --noEmit` in every workspace |
-| `npm test` | Vitest in every workspace |
+| `npm test` | Vitest in every workspace; API tests create and drop a temporary `<database>_test` database, so the local PostgreSQL must be running |
 | `npm run format` / `format:check` | Prettier write / check |
 | `npm run db:up` / `db:down` | Start / stop the local PostgreSQL container |
 | `npm run db:generate` | Generate a new SQL migration after changing `apps/api/src/db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations |
 | `npm run db:seed` | Replace all data with the synthetic dataset (local databases only) |
 | `npm run db:reset` | Drop everything, migrate and seed in one step (local databases only) |
+
+## API
+
+All endpoints except `/health` live under `/api` and return JSON. Errors use one shape: `{ "error": { "code", "message", "details?" } }`.
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `GET /health` | Public | Liveness check |
+| `POST /api/auth/login` | Public, rate-limited | Sign in with email and password; sets httpOnly cookies |
+| `POST /api/auth/refresh` | Refresh cookie | Rotate the refresh token and issue a new access token |
+| `POST /api/auth/logout` | Refresh cookie | End the session and clear cookies |
+| `GET /api/auth/me` | Signed in | The current user |
+| `GET /api/users` | Admin | Staff accounts |
+| `GET /api/customers` | Signed in | Paginated customers; filters `search`, `country`, `type`, `riskRating` |
+| `GET /api/customers/:id` | Signed in | One customer with accounts |
+| `GET /api/customers/:id/transactions` | Signed in | Paginated transactions, newest first; filters `from`, `to`, `channel`, `direction` |
+
+Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
 
 ## Data
 
