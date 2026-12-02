@@ -18,9 +18,6 @@ export function createDb(
 ) {
   const pool = new pg.Pool({ connectionString });
   pool.on("error", onIdleError);
-// Creates a connection pool and a Drizzle instance that maps camelCase keys to snake_case columns.
-export function createDb(connectionString: string = getDatabaseUrl()) {
-  const pool = new pg.Pool({ connectionString });
   const db = drizzle(pool, { schema, casing: "snake_case" });
   return { db, pool };
 }

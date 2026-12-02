@@ -10,15 +10,11 @@ const url = getDatabaseUrl();
 if (process.env.ALLOW_REMOTE_SEED !== "true") assertLocalDatabase(url, "seed");
 const password = getDemoPassword();
 
-const url = getDatabaseUrl();
-assertLocalDatabase(url, "seed");
-
 const { db, pool } = createDb(url);
 try {
   const summary = await seedDatabase(db, generateDataset());
   const userCount = await seedUsers(db, password);
   console.log("Seeded synthetic data:", { ...summary, users: userCount });
-  console.log("Seeded synthetic data:", summary);
 } finally {
   await pool.end();
 }

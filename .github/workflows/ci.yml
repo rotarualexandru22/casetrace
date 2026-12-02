@@ -53,5 +53,3 @@ jobs:
       # A random demo password per run keeps credentials out of the workflow file.
       - name: Migrate and seed a fresh database
         run: DEMO_USER_PASSWORD="$(openssl rand -base64 24)" npm run db:reset
-      - name: Migrate and seed a fresh database
-        run: npm run db:reset
