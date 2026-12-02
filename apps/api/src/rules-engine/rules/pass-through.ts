@@ -8,8 +8,9 @@ const paramsSchema = z.object({
   // Share of the inflow that must leave the account again within the window.
   minOutflowRatio: z.number().gt(0).max(1),
   windowHours: z.number().int().min(1).max(168),
-  // How many pass-through events in one calendar month raise an alert.
-  minEventsPerMonth: z.number().int().min(1),
+  // How many pass-through events within eventWindowDays raise an alert.
+  minEvents: z.number().int().min(1),
+  eventWindowDays: z.number().int().min(1).max(366),
   customerTypes: z.array(z.enum(["individual", "business"])).min(1),
 });
 
@@ -17,8 +18,8 @@ type Params = z.infer<typeof paramsSchema>;
 
 const row = z.object({
   customer_id: z.coerce.number().int(),
-  month: z.coerce.date(),
   events: z.coerce.number().int(),
+  peak_events: z.coerce.number().int(),
   inflow_total: decimal,
   outflow_total: decimal,
   first_at: z.coerce.date(),
@@ -27,8 +28,9 @@ const row = z.object({
 });
 
 // Money that arrives and almost all leaves again within hours: the account is used as a conduit.
-// Each inflow is matched with the outflows that follow it (a lateral self-join), then events are
-// counted per customer and calendar month.
+// Each qualifying inflow claims only the outflows before the next qualifying inflow, so one
+// outflow can never justify two events. Repeated events within a rolling window raise an alert;
+// events closer together than that window are grouped into one episode.
 export const passThroughRule = defineRule<Params>({
   code: "PASS_THROUGH",
   name: "Rapid pass-through of funds",
@@ -41,15 +43,18 @@ export const passThroughRule = defineRule<Params>({
     minInflowEur: 2_000,
     minOutflowRatio: 0.8,
     windowHours: 24,
-    minEventsPerMonth: 2,
+    minEvents: 2,
+    eventWindowDays: 90,
     customerTypes: ["individual"],
   },
   async detect(db, window, p) {
+    const eventWindowHours = p.eventWindowDays * 24;
     const rows = await queryRows(
       db,
       sql`
         WITH inflows AS (
-          SELECT t.id, t.account_id, a.customer_id, t.amount, t.booked_at
+          SELECT t.id, t.account_id, a.customer_id, t.amount, t.booked_at,
+                 LEAD(t.booked_at) OVER (PARTITION BY t.account_id ORDER BY t.booked_at, t.id) AS next_inflow_at
           FROM transactions t
           JOIN accounts a ON a.id = t.account_id
           JOIN customers c ON c.id = a.customer_id
@@ -57,47 +62,58 @@ export const passThroughRule = defineRule<Params>({
             AND t.channel IN ('transfer', 'p2p')
             AND t.amount >= ${p.minInflowEur.toFixed(2)}::numeric
             AND c.type::text IN ${p.customerTypes}
-            AND t.booked_at >= ${window.from}::timestamptz
+            AND t.booked_at >= ${window.from}::timestamptz - make_interval(hours => ${eventWindowHours}::int)
             AND t.booked_at < ${window.to}::timestamptz
             ${customerFilter(window, sql`a.customer_id`)}
         ),
-        events AS (
-          SELECT i.customer_id, i.id AS inflow_id, i.amount, i.booked_at, f.out_total, f.out_ids
+        claims AS (
+          SELECT i.customer_id, i.id AS inflow_id, i.amount, i.booked_at, o.id AS outflow_id, o.amount AS outflow_amount
           FROM inflows i
-          CROSS JOIN LATERAL (
-            SELECT SUM(o.amount) AS out_total, array_agg(o.id ORDER BY o.booked_at, o.id) AS out_ids
-            FROM transactions o
-            WHERE o.account_id = i.account_id
-              AND o.direction = 'out'
-              AND o.booked_at > i.booked_at
-              AND o.booked_at <= i.booked_at + make_interval(hours => ${p.windowHours}::int)
-          ) f
-          WHERE f.out_total >= i.amount * ${p.minOutflowRatio}::numeric
+          JOIN transactions o
+            ON o.account_id = i.account_id
+           AND o.direction = 'out'
+           AND o.booked_at > i.booked_at
+           AND o.booked_at <= i.booked_at + make_interval(hours => ${p.windowHours}::int)
+           AND (i.next_inflow_at IS NULL OR o.booked_at < i.next_inflow_at)
         ),
-        monthly AS (
-          SELECT customer_id,
-                 date_trunc('month', booked_at, 'UTC') AS month,
-                 COUNT(*) AS events,
-                 SUM(amount) AS inflow_total,
-                 SUM(out_total) AS outflow_total,
-                 MIN(booked_at) AS first_at,
-                 MAX(booked_at) AS last_at
-          FROM events
-          GROUP BY customer_id, date_trunc('month', booked_at, 'UTC')
-          HAVING COUNT(*) >= ${p.minEventsPerMonth}::int
+        events AS (
+          SELECT customer_id, inflow_id, amount, booked_at, SUM(outflow_amount) AS out_total
+          FROM claims
+          GROUP BY customer_id, inflow_id, amount, booked_at
+          HAVING SUM(outflow_amount) >= amount * ${p.minOutflowRatio}::numeric
+        ),
+        counted AS (
+          SELECT e.*,
+                 (SELECT COUNT(*) FROM events f
+                  WHERE f.customer_id = e.customer_id
+                    AND f.booked_at >= e.booked_at
+                    AND f.booked_at < e.booked_at + make_interval(hours => ${eventWindowHours}::int)) AS in_window,
+                 CASE WHEN e.booked_at - LAG(e.booked_at) OVER (PARTITION BY e.customer_id ORDER BY e.booked_at, e.inflow_id)
+                           <= make_interval(hours => ${eventWindowHours}::int)
+                      THEN 0 ELSE 1 END AS starts_episode
+          FROM events e
+        ),
+        episodes AS (
+          SELECT customer_id, COUNT(*) AS events, MAX(in_window) AS peak_events,
+                 SUM(amount) AS inflow_total, SUM(out_total) AS outflow_total,
+                 MIN(booked_at) AS first_at, MAX(booked_at) AS last_at,
+                 array_agg(inflow_id ORDER BY booked_at, inflow_id) AS inflow_ids
+          FROM (SELECT *, SUM(starts_episode) OVER (PARTITION BY customer_id ORDER BY booked_at, inflow_id) AS episode
+                FROM counted) x
+          GROUP BY customer_id, episode
+          HAVING MAX(in_window) >= ${p.minEvents}::int AND MAX(booked_at) >= ${window.from}::timestamptz
         )
-        -- Transaction ids are collected separately so unnesting cannot inflate the counts above.
-        SELECT m.customer_id, m.month, m.events,
-               m.inflow_total::text AS inflow_total,
-               m.outflow_total::text AS outflow_total,
-               m.first_at, m.last_at,
-               (SELECT array_agg(DISTINCT x.id ORDER BY x.id)
-                FROM events e
-                CROSS JOIN LATERAL unnest(array_prepend(e.inflow_id, e.out_ids)) AS x(id)
-                WHERE e.customer_id = m.customer_id
-                  AND date_trunc('month', e.booked_at, 'UTC') = m.month) AS transaction_ids
-        FROM monthly m
-        ORDER BY m.customer_id, m.month
+        -- Transaction ids are collected separately so joining claims cannot inflate the counts above.
+        SELECT ep.customer_id, ep.events, ep.peak_events,
+               ep.inflow_total::text AS inflow_total,
+               ep.outflow_total::text AS outflow_total,
+               ep.first_at, ep.last_at,
+               (SELECT array_agg(x.id ORDER BY x.id)
+                FROM (SELECT unnest(ep.inflow_ids) AS id
+                      UNION
+                      SELECT c.outflow_id FROM claims c WHERE c.inflow_id = ANY(ep.inflow_ids)) x) AS transaction_ids
+        FROM episodes ep
+        ORDER BY ep.customer_id, ep.first_at
       `,
       row,
     );
@@ -108,14 +124,16 @@ export const passThroughRule = defineRule<Params>({
       periodStart: r.first_at,
       periodEnd: r.last_at,
       transactionIds: r.transaction_ids,
-      dedupeKey: `${r.customer_id}:${r.month.toISOString().slice(0, 7)}`,
-      summary: `${r.events} inflows of ${euros(p.minInflowEur.toFixed(2))} or more were mostly paid out again within ${p.windowHours} hours (in ${euros(r.inflow_total)}, out ${euros(r.outflow_total)}).`,
+      dedupeKey: `${r.customer_id}:${r.transaction_ids[0] ?? 0}`,
+      summary: `${r.events} inflows of ${euros(p.minInflowEur.toFixed(2))} or more were mostly paid out again within ${p.windowHours} hours (up to ${r.peak_events} within ${p.eventWindowDays} days; in ${euros(r.inflow_total)}, out ${euros(r.outflow_total)}).`,
       metrics: {
         events: r.events,
+        peakEventsWithinWindow: r.peak_events,
         inflowTotal: r.inflow_total,
         outflowTotal: r.outflow_total,
         minOutflowRatio: p.minOutflowRatio,
         windowHours: p.windowHours,
+        eventWindowDays: p.eventWindowDays,
       },
     }));
   },

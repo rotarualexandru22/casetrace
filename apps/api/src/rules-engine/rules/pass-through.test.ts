@@ -46,7 +46,7 @@ describe("PASS_THROUGH", () => {
     await t.close();
   });
 
-  it("fires on two pass-through events in one month", async () => {
+  it("fires on two pass-through events close together", async () => {
     const { customerId, accountId } = await makeCustomer(t.ctx.db);
     await addTransactions(t.ctx.db, [
       ...event(accountId, "02", "5000.00", "4500.00"),
@@ -56,7 +56,7 @@ describe("PASS_THROUGH", () => {
     expect(hits).toHaveLength(1);
     expect(hits[0]?.metrics.events).toBe(2);
     expect(hits[0]?.transactionIds).toHaveLength(4);
-    expect(hits[0]?.dedupeKey).toBe(`${customerId}:2026-04`);
+    expect(hits[0]?.dedupeKey).toMatch(new RegExp(`^${customerId}:[0-9]+$`));
   });
 
   it("does not fire when less than 80% leaves the account", async () => {
@@ -82,6 +82,86 @@ describe("PASS_THROUGH", () => {
     await addTransactions(t.ctx.db, [
       ...event(accountId, "02", "5000.00", "4500.00"),
       ...event(accountId, "10", "5000.00", "4500.00"),
+    ]);
+    expect(await run(customerId)).toHaveLength(0);
+  });
+  it("never lets one outflow justify two inflows", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db);
+    await addTransactions(t.ctx.db, [
+      {
+        accountId,
+        direction: "in",
+        amount: "5000.00",
+        at: "2026-04-03T08:00:00Z",
+        counterpartyId: sender,
+      },
+      {
+        accountId,
+        direction: "in",
+        amount: "5000.00",
+        at: "2026-04-03T10:00:00Z",
+        counterpartyId: sender,
+      },
+      {
+        accountId,
+        direction: "out",
+        amount: "4500.00",
+        at: "2026-04-03T12:00:00Z",
+        counterpartyId: receiver,
+      },
+    ]);
+    expect(await run(customerId)).toHaveLength(0);
+  });
+
+  it("reports the real outflow total", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db);
+    await addTransactions(t.ctx.db, [
+      ...event(accountId, "05", "5000.00", "4500.00"),
+      ...event(accountId, "06", "5000.00", "4600.00"),
+    ]);
+    const [hit] = await run(customerId);
+    expect(hit?.metrics).toMatchObject({ inflowTotal: "10000.00", outflowTotal: "9100.00" });
+  });
+  it("fires on two events in different months within 90 days", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db);
+    await addTransactions(t.ctx.db, [
+      ...event(accountId, "02", "5000.00", "4500.00"),
+      {
+        accountId,
+        direction: "in",
+        amount: "6000.00",
+        at: "2026-06-20T08:00:00Z",
+        counterpartyId: sender,
+      },
+      {
+        accountId,
+        direction: "out",
+        amount: "5500.00",
+        at: "2026-06-20T12:00:00Z",
+        counterpartyId: receiver,
+      },
+    ]);
+    expect(await run(customerId)).toHaveLength(1);
+  });
+
+  it("does not fire on two events more than 90 days apart", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db);
+    await addTransactions(t.ctx.db, [
+      ...event(accountId, "02", "5000.00", "4500.00"),
+      {
+        accountId,
+        direction: "in",
+        amount: "6000.00",
+        at: "2026-08-10T08:00:00Z",
+        counterpartyId: sender,
+      },
+      {
+        accountId,
+        direction: "out",
+        amount: "5500.00",
+        at: "2026-08-10T12:00:00Z",
+        counterpartyId: receiver,
+      },
     ]);
     expect(await run(customerId)).toHaveLength(0);
   });
