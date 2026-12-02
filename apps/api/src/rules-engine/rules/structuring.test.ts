@@ -80,4 +80,25 @@ describe("STRUCTURING", () => {
     );
     expect(await run(customerId)).toHaveLength(0);
   });
+  it("counts a deposit exactly seven days later as inside the window", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db);
+    await addTransactions(t.ctx.db, [
+      cash(accountId, "9500.00", "2026-05-01T10:00:00Z"),
+      cash(accountId, "9500.00", "2026-05-04T10:00:00Z"),
+      cash(accountId, "9500.00", "2026-05-08T10:00:00Z"),
+    ]);
+    expect(await run(customerId)).toHaveLength(1);
+  });
+
+  it("includes deposits from just before the window when the episode ends inside it", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db);
+    const ids = await addTransactions(t.ctx.db, [
+      cash(accountId, "9500.00", "2025-12-30T10:00:00Z"),
+      cash(accountId, "9500.00", "2025-12-31T10:00:00Z"),
+      cash(accountId, "9500.00", "2026-01-02T10:00:00Z"),
+    ]);
+    const hits = await run(customerId);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.transactionIds).toEqual(ids);
+  });
 });

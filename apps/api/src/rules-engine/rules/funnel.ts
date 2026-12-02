@@ -35,6 +35,7 @@ export const funnelRule = defineRule<Params>({
   paramsSchema,
   defaultParams: { minDistinctSenders: 10, windowDays: 14, senderTypes: ["individual"] },
   async detect(db, window, p) {
+    const windowHours = p.windowDays * 24;
     const rows = await queryRows(
       db,
       sql`
@@ -46,7 +47,7 @@ export const funnelRule = defineRule<Params>({
           WHERE t.direction = 'in'
             AND t.channel IN ('transfer', 'p2p')
             AND cp.type::text IN ${p.senderTypes}
-            AND t.booked_at >= ${window.from}::timestamptz - make_interval(days => ${p.windowDays}::int)
+            AND t.booked_at >= ${window.from}::timestamptz - make_interval(hours => ${windowHours}::int)
             AND t.booked_at < ${window.to}::timestamptz
             ${customerFilter(window, sql`a.customer_id`)}
         ),
@@ -56,20 +57,20 @@ export const funnelRule = defineRule<Params>({
                   FROM inflows j
                   WHERE j.customer_id = i.customer_id
                     AND j.booked_at >= i.booked_at
-                    AND j.booked_at < i.booked_at + make_interval(days => ${p.windowDays}::int)) AS senders_ahead
+                    AND j.booked_at < i.booked_at + make_interval(hours => ${windowHours}::int)) AS senders_ahead
           FROM inflows i
         ),
         marked AS (
           SELECT h.*,
                  CASE WHEN h.booked_at - LAG(h.booked_at) OVER (PARTITION BY h.customer_id ORDER BY h.booked_at, h.id)
-                           <= make_interval(days => ${p.windowDays}::int)
+                           <= make_interval(hours => ${windowHours}::int)
                       THEN 0 ELSE 1 END AS starts_episode
           FROM hot h
           WHERE h.senders_ahead >= ${p.minDistinctSenders}::int
         ),
         spans AS (
           SELECT customer_id, MIN(booked_at) AS start_at,
-                 MAX(booked_at) + make_interval(days => ${p.windowDays}::int) AS end_at,
+                 MAX(booked_at) + make_interval(hours => ${windowHours}::int) AS end_at,
                  MAX(senders_ahead) AS peak_senders
           FROM (SELECT *, SUM(starts_episode) OVER (PARTITION BY customer_id ORDER BY booked_at, id) AS episode
                 FROM marked) e
@@ -93,7 +94,7 @@ export const funnelRule = defineRule<Params>({
 
     return rows.map((r) => ({
       customerId: r.customer_id,
-      score: clampScore(55 + 2 * (r.peak_senders - p.minDistinctSenders) + 15),
+      score: clampScore(70 + 2 * (r.peak_senders - p.minDistinctSenders)),
       periodStart: r.first_at,
       periodEnd: r.last_at,
       transactionIds: r.transaction_ids,

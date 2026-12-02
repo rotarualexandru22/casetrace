@@ -53,4 +53,24 @@ describe("FUNNEL", () => {
     await payments(accountId, 12, "business");
     expect(await run(customerId)).toHaveLength(0);
   });
+  it("does not count a sender exactly fourteen days after the first", async () => {
+    const { customerId, accountId } = await makeCustomer(t.ctx.db);
+    const senders = await Promise.all(
+      Array.from({ length: 10 }, () => makeCounterparty(t.ctx.db, { type: "individual" })),
+    );
+    await addTransactions(
+      t.ctx.db,
+      senders.map((counterpartyId, i) => ({
+        accountId,
+        direction: "in" as const,
+        amount: "400.00",
+        at: new Date(
+          Date.UTC(2026, 5, 1, 12) + (i === 9 ? 14 * 86_400_000 : i * 3_600_000),
+        ).toISOString(),
+        channel: "p2p" as const,
+        counterpartyId,
+      })),
+    );
+    expect(await run(customerId)).toHaveLength(0);
+  });
 });

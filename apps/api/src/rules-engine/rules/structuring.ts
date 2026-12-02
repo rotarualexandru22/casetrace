@@ -43,6 +43,7 @@ export const structuringRule = defineRule<Params>({
     channels: ["cash"],
   },
   async detect(db, window, p) {
+    const windowHours = p.windowDays * 24;
     const lower = (p.thresholdEur * p.lowerBoundRatio).toFixed(2);
     const threshold = p.thresholdEur.toFixed(2);
     const rows = await queryRows(
@@ -56,7 +57,7 @@ export const structuringRule = defineRule<Params>({
             AND t.channel::text IN ${p.channels}
             AND t.amount >= ${lower}::numeric
             AND t.amount < ${threshold}::numeric
-            AND t.booked_at >= ${window.from}::timestamptz - make_interval(days => ${p.windowDays}::int)
+            AND t.booked_at >= ${window.from}::timestamptz - make_interval(hours => ${windowHours}::int)
             AND t.booked_at < ${window.to}::timestamptz
             ${customerFilter(window, sql`a.customer_id`)}
         ),
@@ -64,10 +65,10 @@ export const structuringRule = defineRule<Params>({
           SELECT c.*,
                  COUNT(*) OVER (
                    PARTITION BY c.customer_id ORDER BY c.booked_at
-                   RANGE BETWEEN CURRENT ROW AND make_interval(days => ${p.windowDays}::int) FOLLOWING
+                   RANGE BETWEEN CURRENT ROW AND make_interval(hours => ${windowHours}::int) FOLLOWING
                  ) AS in_window,
-                 CASE WHEN c.booked_at - LAG(c.booked_at) OVER (PARTITION BY c.customer_id ORDER BY c.booked_at)
-                           <= make_interval(days => ${p.windowDays}::int)
+                 CASE WHEN c.booked_at - LAG(c.booked_at) OVER (PARTITION BY c.customer_id ORDER BY c.booked_at, c.id)
+                           <= make_interval(hours => ${windowHours}::int)
                       THEN 0 ELSE 1 END AS starts_episode
           FROM candidates c
         ),
