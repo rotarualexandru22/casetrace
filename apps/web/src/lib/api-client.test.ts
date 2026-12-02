@@ -37,6 +37,21 @@ describe("apiRequest", () => {
     expect(calls.filter((path) => path === "/api/auth/refresh")).toHaveLength(1);
   });
 
+  it("waits for another tab's cookies without refreshing again", async () => {
+    vi.useFakeTimers();
+    const calls = stubFetch((path, count) => {
+      if (path === "/api/auth/refresh") {
+        return reply(409, { error: { code: "refresh_in_progress", message: "Busy." } });
+      }
+      return count < 3 ? denied() : reply(200, { ok: true });
+    });
+    const result = apiRequest("/api/alerts", schema);
+    await vi.runAllTimersAsync();
+    await expect(result).resolves.toEqual({ ok: true });
+    expect(calls.filter((path) => path === "/api/auth/refresh")).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
   it("gives up when the session has ended", async () => {
     stubFetch(() => denied());
     await expect(apiRequest("/api/alerts", schema)).rejects.toMatchObject({ status: 401 });

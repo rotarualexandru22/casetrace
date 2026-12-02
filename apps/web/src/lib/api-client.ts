@@ -2,8 +2,8 @@ import { errorResponseSchema } from "@casetrace/shared";
 import type { z } from "zod";
 
 export const SESSION_ENDED_EVENT = "ct:session-ended";
-// Another tab is rotating the session; its new cookies arrive within this time.
-const PARALLEL_REFRESH_WAIT_MS = 600;
+// Waits between repeats while another tab's new cookies are still on their way.
+const PARALLEL_REFRESH_WAITS_MS = [600, 1500, 3000];
 
 export class ApiError extends Error {
   constructor(
@@ -34,21 +34,21 @@ async function toError(response: Response): Promise<ApiError> {
   return new ApiError(response.status, "unavailable", "The server is not available right now.");
 }
 
-let refreshing: Promise<boolean> | undefined;
+// "parallel": another tab is rotating the same session right now.
+type RefreshOutcome = "renewed" | "parallel" | "ended";
 
-async function rotateSession(): Promise<boolean> {
+let refreshing: Promise<RefreshOutcome> | undefined;
+
+async function rotateSession(): Promise<RefreshOutcome> {
   const response = await send("/api/auth/refresh", { method: "POST" });
-  if (response.ok) return true;
-  if (response.status === 409) {
-    await new Promise((done) => setTimeout(done, PARALLEL_REFRESH_WAIT_MS));
-    return true;
-  }
-  if (response.status === 401) return false;
+  if (response.ok) return "renewed";
+  if (response.status === 409) return "parallel";
+  if (response.status === 401) return "ended";
   throw await toError(response);
 }
 
 // One refresh at a time: requests that expire together share it.
-function refreshSession(): Promise<boolean> {
+function refreshSession(): Promise<RefreshOutcome> {
   refreshing ??= rotateSession().finally(() => {
     refreshing = undefined;
   });
@@ -58,6 +58,20 @@ function refreshSession(): Promise<boolean> {
 interface RequestOptions {
   method?: "GET" | "POST";
   body?: unknown;
+}
+
+// Repeats a refused request after a refresh. Refreshing again here could look like token reuse.
+async function replay(path: string, init: RequestInit, refused: Response): Promise<Response> {
+  const outcome = await refreshSession();
+  if (outcome === "ended") return refused;
+  if (outcome === "renewed") return send(path, init);
+  let response = refused;
+  for (const wait of PARALLEL_REFRESH_WAITS_MS) {
+    await new Promise((done) => setTimeout(done, wait));
+    response = await send(path, init);
+    if (response.status !== 401) break;
+  }
+  return response;
 }
 
 // Calls the API, renews an expired session once, and validates the response shape.
@@ -76,7 +90,7 @@ export async function apiRequest<T>(
   // An expired access cookie is simply absent, so any 401 is worth one refresh.
   const isCredentialCall = path === "/api/auth/login" || path === "/api/auth/logout";
   if (response.status === 401 && !isCredentialCall) {
-    if (await refreshSession()) response = await send(path, init);
+    response = await replay(path, init, response);
     if (response.status === 401) globalThis.dispatchEvent?.(new Event(SESSION_ENDED_EVENT));
   }
 
