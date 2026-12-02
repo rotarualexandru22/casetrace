@@ -1,5 +1,5 @@
 import type { CookieOptions, Response } from "express";
-import { ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_SECONDS } from "./tokens.js";
+import { ACCESS_TOKEN_TTL_SECONDS, SESSION_TTL_SECONDS } from "./tokens.js";
 
 export const ACCESS_COOKIE = "ct_access";
 export const REFRESH_COOKIE = "ct_refresh";
@@ -13,7 +13,7 @@ function cookieOptions(secure: boolean) {
       ...base,
       sameSite: "strict",
       path: "/api/auth",
-      maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000,
+      maxAge: SESSION_TTL_SECONDS * 1000,
     },
   } satisfies Record<string, CookieOptions>;
 }

@@ -2,6 +2,7 @@ import { loginRequestSchema, type SessionResponse } from "@casetrace/shared";
 import type { Request, RequestHandler } from "express";
 import { currentUser } from "../../middleware/require-role.js";
 import type { AppContext } from "../../types/app-context.js";
+import { HttpError } from "../../utils/http-error.js";
 import { login, logout, refreshSession } from "./auth-service.js";
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from "./cookies.js";
 
@@ -28,7 +29,8 @@ export function createAuthController(ctx: AppContext) {
       setAuthCookies(res, result, secure);
       res.json({ user: result.user } satisfies SessionResponse);
     } catch (error) {
-      clearAuthCookies(res, secure);
+      // Only a definitively ended session clears cookies; a 409 or a server error keeps them.
+      if (error instanceof HttpError && error.status === 401) clearAuthCookies(res, secure);
       throw error;
     }
   };

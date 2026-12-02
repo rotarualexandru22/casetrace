@@ -16,9 +16,12 @@ import { verifyAgainstDummy, verifyPassword } from "./password.js";
 import {
   generateRefreshToken,
   hashRefreshToken,
-  REFRESH_TOKEN_TTL_SECONDS,
+  SESSION_TTL_SECONDS,
   signAccessToken,
 } from "./tokens.js";
+
+// A token rotated this recently is treated as a parallel request (two tabs), not as theft.
+const PARALLEL_REFRESH_GRACE_MS = 10_000;
 
 export interface AuthResult {
   user: SessionUser;
@@ -31,23 +34,25 @@ const invalidCredentials = () =>
   HttpError.unauthorized("Invalid email or password.", "invalid_credentials");
 const invalidRefresh = () =>
   HttpError.unauthorized("Your session has ended. Please sign in again.", "invalid_refresh_token");
+const refreshInProgress = () =>
+  new HttpError(409, "refresh_in_progress", "The session was just refreshed. Retry the request.");
 
 // Creates a new access token and a refresh token in the given family.
 async function issueTokens(
   ctx: AppContext,
   db: DbOrTx,
   user: SessionUser,
-  familyId: string,
+  session: { familyId: string; expiresAt: Date },
 ): Promise<AuthResult> {
   const refreshToken = generateRefreshToken();
   const refreshTokenId = await insertRefreshToken(db, {
     userId: user.id,
     tokenHash: hashRefreshToken(refreshToken),
-    familyId,
-    expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000),
+    familyId: session.familyId,
+    expiresAt: session.expiresAt,
   });
   const accessToken = await signAccessToken(
-    { userId: user.id, role: user.role },
+    { userId: user.id, role: user.role, sessionId: session.familyId },
     ctx.config.jwtAccessSecret,
   );
   return { user, accessToken, refreshToken, refreshTokenId };
@@ -61,12 +66,12 @@ export async function login(ctx: AppContext, input: LoginRequest): Promise<AuthR
     : await verifyAgainstDummy(input.password);
 
   if (!user || !valid) {
+    // Only known accounts are named, so attacker-typed emails never fill the append-only log.
     await recordAudit(ctx.db, {
       actorId: null,
       action: "auth.login_failed",
       entityType: "user",
       entityId: user?.id ?? null,
-      after: { email: input.email },
     });
     throw invalidCredentials();
   }
@@ -79,7 +84,10 @@ export async function login(ctx: AppContext, input: LoginRequest): Promise<AuthR
   };
   return ctx.db.transaction(async (tx) => {
     await recordLogin(tx, user.id);
-    const result = await issueTokens(ctx, tx, sessionUser, randomUUID());
+    const result = await issueTokens(ctx, tx, sessionUser, {
+      familyId: randomUUID(),
+      expiresAt: new Date(Date.now() + SESSION_TTL_SECONDS * 1000),
+    });
     await recordAudit(tx, {
       actorId: user.id,
       action: "auth.login",
@@ -90,7 +98,8 @@ export async function login(ctx: AppContext, input: LoginRequest): Promise<AuthR
   });
 }
 
-type RefreshOutcome = { ok: true; result: AuthResult } | { ok: false };
+type RefreshOutcome =
+  { kind: "ok"; result: AuthResult } | { kind: "invalid" } | { kind: "in_progress" };
 
 // Rotates the refresh token. Reusing an already-rotated token revokes the whole family,
 // because it means a copy of the token is in someone else's hands.
@@ -103,32 +112,49 @@ export async function refreshSession(
   // Revocations must commit even when the request fails, so the transaction returns an outcome.
   const outcome = await ctx.db.transaction(async (tx): Promise<RefreshOutcome> => {
     const token = await findRefreshTokenForUpdate(tx, hashRefreshToken(rawToken));
-    if (!token || token.expiresAt <= new Date()) return { ok: false };
+    if (!token || token.expiresAt <= new Date()) return { kind: "invalid" };
 
     if (token.revokedAt) {
+      const justRotated =
+        token.replacedById !== null &&
+        Date.now() - token.revokedAt.getTime() < PARALLEL_REFRESH_GRACE_MS;
+      if (justRotated) return { kind: "in_progress" };
+
       await revokeFamily(tx, token.familyId);
       await recordAudit(tx, {
         actorId: token.userId,
         action: "auth.refresh_reuse_detected",
         entityType: "user",
         entityId: token.userId,
-        after: { familyId: token.familyId },
+        after: { sessionId: token.familyId },
       });
-      return { ok: false };
+      return { kind: "invalid" };
     }
 
     const user = await findActiveSessionUser(tx, token.userId);
     if (!user) {
       await revokeFamily(tx, token.familyId);
-      return { ok: false };
+      await recordAudit(tx, {
+        actorId: null,
+        action: "auth.session_revoked",
+        entityType: "user",
+        entityId: token.userId,
+        after: { sessionId: token.familyId, reason: "user_inactive" },
+      });
+      return { kind: "invalid" };
     }
 
-    const result = await issueTokens(ctx, tx, user, token.familyId);
+    // The new token inherits the family's expiry, so rotation never extends the session.
+    const result = await issueTokens(ctx, tx, user, {
+      familyId: token.familyId,
+      expiresAt: token.expiresAt,
+    });
     await markTokenReplaced(tx, token.id, result.refreshTokenId);
-    return { ok: true, result };
+    return { kind: "ok", result };
   });
 
-  if (!outcome.ok) throw invalidRefresh();
+  if (outcome.kind === "in_progress") throw refreshInProgress();
+  if (outcome.kind === "invalid") throw invalidRefresh();
   return outcome.result;
 }
 

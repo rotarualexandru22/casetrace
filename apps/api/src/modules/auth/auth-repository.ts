@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import type { DbOrTx, Tx } from "../../db/client.js";
 import { refreshTokens } from "../../db/schema.js";
 
@@ -40,6 +40,22 @@ export async function markTokenReplaced(
     .update(refreshTokens)
     .set({ revokedAt: new Date(), replacedById })
     .where(eq(refreshTokens.id, id));
+}
+
+// A session is active while its family still has an unrevoked, unexpired refresh token.
+export async function isSessionActive(db: DbOrTx, familyId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: refreshTokens.id })
+    .from(refreshTokens)
+    .where(
+      and(
+        eq(refreshTokens.familyId, familyId),
+        isNull(refreshTokens.revokedAt),
+        gt(refreshTokens.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 // Revokes every still-valid token from one login, ending that session everywhere.

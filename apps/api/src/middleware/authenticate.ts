@@ -1,19 +1,21 @@
 import type { Request, RequestHandler } from "express";
+import { isSessionActive } from "../modules/auth/auth-repository.js";
 import { ACCESS_COOKIE } from "../modules/auth/cookies.js";
 import { verifyAccessToken } from "../modules/auth/tokens.js";
 import { findActiveSessionUser } from "../modules/users/user-repository.js";
 import type { AppContext } from "../types/app-context.js";
 import { HttpError } from "../utils/http-error.js";
 
-// Takes the access token from the cookie, or from an Authorization: Bearer header for API clients.
+// An explicit Authorization: Bearer header wins; otherwise the browser's cookie is used.
 function readAccessToken(req: Request): string | undefined {
-  const cookie: unknown = req.cookies?.[ACCESS_COOKIE];
-  if (typeof cookie === "string" && cookie.length > 0) return cookie;
   const header = req.get("authorization");
-  return header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined;
+  if (header?.startsWith("Bearer ")) return header.slice("Bearer ".length);
+  const cookie: unknown = req.cookies?.[ACCESS_COOKIE];
+  return typeof cookie === "string" && cookie.length > 0 ? cookie : undefined;
 }
 
-// Rejects requests without a valid token and loads the current user, so deactivation applies at once.
+// Rejects requests without a valid token, then checks in the database that the user is still
+// active and the session was not ended, so logout and deactivation take effect immediately.
 export function authenticate(ctx: AppContext): RequestHandler {
   return async (req, res, next) => {
     const token = readAccessToken(req);
@@ -26,8 +28,11 @@ export function authenticate(ctx: AppContext): RequestHandler {
         : HttpError.unauthorized("Invalid session.", "invalid_token");
     }
 
-    const user = await findActiveSessionUser(ctx.db, verified.claims.userId);
-    if (!user) throw HttpError.unauthorized("Invalid session.", "invalid_token");
+    const [user, sessionActive] = await Promise.all([
+      findActiveSessionUser(ctx.db, verified.claims.userId),
+      isSessionActive(ctx.db, verified.claims.sessionId),
+    ]);
+    if (!user || !sessionActive) throw HttpError.unauthorized("Invalid session.", "invalid_token");
 
     res.locals.user = user;
     next();
