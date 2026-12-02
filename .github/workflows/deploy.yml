@@ -1,6 +1,6 @@
 name: Deploy
 
-# Runs after CI succeeds on main (or manually): migrate the production database, then deploy the API.
+# Runs after CI succeeds on main (or manually from main): migrate the production database, then deploy the API.
 on:
   workflow_run:
     workflows: [CI]
@@ -20,32 +20,49 @@ jobs:
   deploy:
     name: Migrate and deploy
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
+    env:
+      COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ env.COMMIT_SHA }}
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      # A re-run of an old CI run must never roll production back behind newer migrations.
+      - name: Check that this commit is still the tip of main
+        id: tip
+        run: |
+          tip="$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1)"
+          if [ "$tip" = "$COMMIT_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping deploy: $COMMIT_SHA is no longer the tip of main ($tip)."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.tip.outputs.current == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
 
-      - run: npm ci
+      - if: steps.tip.outputs.current == 'true'
+        run: npm ci
 
       # The direct (non-pooled) Neon connection, as migrations need a real session.
       - name: Apply database migrations
+        if: steps.tip.outputs.current == 'true'
         run: npm run db:migrate
         env:
           DATABASE_URL: ${{ secrets.NEON_DIRECT_DATABASE_URL }}
 
       - name: Trigger the Render deploy for this commit
+        if: steps.tip.outputs.current == 'true'
         run: curl --fail --silent --show-error --output /dev/null --request POST "${RENDER_DEPLOY_HOOK_URL}&ref=${COMMIT_SHA}"
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}

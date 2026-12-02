@@ -18,7 +18,7 @@ concurrency:
 jobs:
   seed:
     name: Migrate and seed
-    if: inputs.confirm == 'seed production'
+    if: inputs.confirm == 'seed production' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
