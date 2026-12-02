@@ -1,7 +1,23 @@
 import { createApp } from "./app.js";
+import { loadConfig } from "./config/env.js";
+import { createDb } from "./db/client.js";
+import { createLogger } from "./utils/logger.js";
 
-const port = Number(process.env.PORT ?? 4000);
+const config = loadConfig();
+const logger = createLogger(config);
+const { db, pool } = createDb(config.databaseUrl);
 
-createApp().listen(port, () => {
-  console.log(`API listening on http://localhost:${port}`);
+const server = createApp({ config, db, logger }).listen(config.port, () => {
+  logger.info(`API listening on port ${config.port}`);
 });
+
+// Stops accepting requests, lets running ones finish, then closes the database pool.
+function shutdown(signal: string) {
+  logger.info(`${signal} received, shutting down`);
+  server.close(() => {
+    void pool.end().then(() => process.exit(0));
+  });
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
