@@ -3,18 +3,11 @@ import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
 import { toPage } from "../../utils/pagination.js";
 import { customerExists } from "../customers/customer-repository.js";
-import { listCustomerTransactions } from "./transaction-repository.js";
+import { listCustomerTransactions, type TransactionRow } from "./transaction-repository.js";
 
-export async function getCustomerTransactions(
-  ctx: AppContext,
-  customerId: number,
-  query: TransactionListQuery,
-): Promise<Paginated<Transaction>> {
-  if (!(await customerExists(ctx.db, customerId))) {
-    throw HttpError.notFound("Customer not found.");
-  }
-  const { rows, total } = await listCustomerTransactions(ctx.db, customerId, query);
-  const data = rows.map((r): Transaction => ({
+// Maps a joined row to the API shape; the counterparty is null for cash.
+export function toTransaction(r: TransactionRow): Transaction {
+  return {
     id: r.id,
     accountId: r.accountId,
     direction: r.direction,
@@ -35,6 +28,17 @@ export async function getCustomerTransactions(
             country: r.counterpartyCountry,
             type: r.counterpartyType,
           },
-  }));
-  return toPage(data, total, query);
+  };
+}
+
+export async function getCustomerTransactions(
+  ctx: AppContext,
+  customerId: number,
+  query: TransactionListQuery,
+): Promise<Paginated<Transaction>> {
+  if (!(await customerExists(ctx.db, customerId))) {
+    throw HttpError.notFound("Customer not found.");
+  }
+  const { rows, total } = await listCustomerTransactions(ctx.db, customerId, query);
+  return toPage(rows.map(toTransaction), total, query);
 }

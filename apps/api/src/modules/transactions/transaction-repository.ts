@@ -1,8 +1,47 @@
 import type { TransactionListQuery } from "@casetrace/shared";
 import { and, count, desc, eq, gte, lt, type SQL } from "drizzle-orm";
 import type { DbOrTx } from "../../db/client.js";
-import { accounts, counterparties, transactions } from "../../db/schema.js";
+import {
+  accounts,
+  counterparties,
+  counterpartyType,
+  transactionChannel,
+  transactionDirection,
+  transactions,
+} from "../../db/schema.js";
 import { offsetFor } from "../../utils/pagination.js";
+
+// Columns for the public transaction shape; counterparties are LEFT JOINed (cash has none).
+export const transactionColumns = {
+  id: transactions.id,
+  accountId: transactions.accountId,
+  direction: transactions.direction,
+  amount: transactions.amount,
+  currency: transactions.currency,
+  channel: transactions.channel,
+  reference: transactions.reference,
+  bookedAt: transactions.bookedAt,
+  counterpartyId: counterparties.id,
+  counterpartyName: counterparties.name,
+  counterpartyCountry: counterparties.country,
+  counterpartyType: counterparties.type,
+};
+
+// The shape selected by transactionColumns; counterparty fields are null for cash.
+export interface TransactionRow {
+  id: number;
+  accountId: number;
+  direction: (typeof transactionDirection.enumValues)[number];
+  amount: string;
+  currency: string;
+  channel: (typeof transactionChannel.enumValues)[number];
+  reference: string;
+  bookedAt: Date;
+  counterpartyId: number | null;
+  counterpartyName: string | null;
+  counterpartyCountry: string | null;
+  counterpartyType: (typeof counterpartyType.enumValues)[number] | null;
+}
 
 // One customer's transactions plus the optional filters; `from` inclusive, `to` exclusive.
 function filters(customerId: number, query: TransactionListQuery): SQL | undefined {
@@ -24,20 +63,7 @@ export async function listCustomerTransactions(
   const where = filters(customerId, query);
   const [rows, [totals]] = await Promise.all([
     db
-      .select({
-        id: transactions.id,
-        accountId: transactions.accountId,
-        direction: transactions.direction,
-        amount: transactions.amount,
-        currency: transactions.currency,
-        channel: transactions.channel,
-        reference: transactions.reference,
-        bookedAt: transactions.bookedAt,
-        counterpartyId: counterparties.id,
-        counterpartyName: counterparties.name,
-        counterpartyCountry: counterparties.country,
-        counterpartyType: counterparties.type,
-      })
+      .select(transactionColumns)
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
       .leftJoin(counterparties, eq(counterparties.id, transactions.counterpartyId))
