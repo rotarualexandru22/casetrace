@@ -10,7 +10,7 @@ export const countryCodeSchema = z.string().regex(/^[A-Z]{2}$/);
 
 // Query parameters shared by every paginated list endpoint.
 export const paginationQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
