@@ -28,6 +28,7 @@ const MONTH_NAMES = [
   "Dec",
 ];
 
+// Formats a month as e.g. "Oct 2026" for payment references.
 function monthLabel(monthStart: Date): string {
   return `${MONTH_NAMES[monthStart.getUTCMonth()] ?? ""} ${monthStart.getUTCFullYear()}`;
 }

@@ -81,6 +81,7 @@ export function monthStarts(ctx: GeneratorContext): Date[] {
   return months;
 }
 
+// Number of days in the month that starts at monthStart.
 export function daysInMonth(monthStart: Date): number {
   return new Date(
     Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0),
@@ -116,10 +117,12 @@ export function randomTimeInWindow(
   return new Date(ctx.rng.number.int({ min: earliest, max: latest - 1 }));
 }
 
+// Returns a new date shifted by whole hours.
 export function addHours(date: Date, hours: number): Date {
   return new Date(date.getTime() + hours * HOUR_MS);
 }
 
+// Returns a new date shifted by whole days.
 export function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * DAY_MS);
 }

@@ -41,12 +41,14 @@ function addCounterparty(
   return ctx.dataset.counterparties.length - 1;
 }
 
+// Picks a eurozone country, weighted like the customer base.
 function homeCountry(ctx: GeneratorContext): string {
   return ctx.rng.helpers.weightedArrayElement(
     HOME_COUNTRIES.map((c) => ({ weight: c.weight, value: c.code })),
   );
 }
 
+// Calls make() count times and collects the results.
 function times<T>(count: number, make: () => T): T[] {
   return Array.from({ length: count }, make);
 }

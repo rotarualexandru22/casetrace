@@ -32,7 +32,7 @@ export const FALLBACK_LOCALE = en;
 // Non-eurozone countries with IBANs, used for cross-border business counterparties.
 export const FOREIGN_COUNTRIES = ["AE", "TR", "GE", "RS", "AL", "MD", "LB"];
 
-// FATF "call for action" jurisdictions; the configurable rule list is researched in M3.
+// FATF "call for action" jurisdictions used to inject high-risk exposure.
 export const HIGH_RISK_COUNTRIES = ["KP", "IR", "MM"];
 
 // Countries that use IBANs; others get a plain account reference instead.

@@ -1,4 +1,4 @@
-// Placeholder home page until the dashboard shell lands in M4.
+// Placeholder home page.
 export default function Home() {
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8">
