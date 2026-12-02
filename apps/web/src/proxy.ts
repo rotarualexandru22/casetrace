@@ -21,7 +21,8 @@ export function proxy(request: NextRequest) {
   headers.delete(PROXY_SECRET_HEADER);
   headers.delete(PROXY_CLIENT_IP_HEADER);
 
-  const secret = process.env.PROXY_SHARED_SECRET;
+  // Only Vercel overwrites the address headers; elsewhere a browser could choose them.
+  const secret = process.env.VERCEL ? process.env.PROXY_SHARED_SECRET : undefined;
   const clientIp =
     request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0];
   if (secret && clientIp) {

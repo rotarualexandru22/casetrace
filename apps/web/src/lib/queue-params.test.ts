@@ -43,4 +43,12 @@ describe("return path after signing in", () => {
       expect(safeReturnPath(value)).toBe("/alerts");
     }
   });
+
+  it("rejects values a browser would turn into another site", () => {
+    const search = new URLSearchParams("a=%2F%09%2Fevil.test&b=%2F%0A%2Fevil.test");
+    const tricks = [search.get("a"), search.get("b"), "/\r/evil.test", "/.//evil.test"];
+    for (const value of [...tricks, "/x/..//evil.test", "/%2e//evil.test"]) {
+      expect(safeReturnPath(value)).toBe("/alerts");
+    }
+  });
 });
