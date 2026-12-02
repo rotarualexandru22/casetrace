@@ -3,7 +3,7 @@
 import { ALERT_STATUSES, type AlertSummary, type SessionUser } from "@casetrace/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ServerNotice } from "@/components/layout/ServerNotice";
 import { Button } from "@/components/ui/Button";
@@ -92,7 +92,9 @@ export function AlertQueue({ user }: { user: SessionUser }) {
 
   // After clearing an alert, carry on with its neighbour.
   function afterClose(id: number) {
-    setClosingId(undefined);
+    setClosingId((current) => (current === id ? undefined : current));
+    // The analyst has moved on while the request was pending; leave their view alone.
+    if (openId !== id) return;
     const index = rows.findIndex((row) => row.id === id);
     const next = index >= 0 ? (rows[index + 1] ?? rows[index - 1]) : undefined;
     if (next) {
@@ -104,6 +106,12 @@ export function AlertQueue({ user }: { user: SessionUser }) {
       heading.current?.focus();
     }
   }
+
+  // A slow response must act on the view as it is now, not as it was when the request left.
+  const latestAfterClose = useRef(afterClose);
+  useLayoutEffect(() => {
+    latestAfterClose.current = afterClose;
+  });
 
   function assign(row: AlertSummary | undefined) {
     if (!row) return;
@@ -154,7 +162,7 @@ export function AlertQueue({ user }: { user: SessionUser }) {
       triage={triage}
       closing={closingId === openId}
       onClosingChange={(closing) => setClosingId(closing ? openId : undefined)}
-      onClosed={afterClose}
+      onClosed={(id) => latestAfterClose.current(id)}
       onDismiss={dismiss}
     />
   );
@@ -188,7 +196,11 @@ export function AlertQueue({ user }: { user: SessionUser }) {
     <div
       className="flex min-h-0 flex-1"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && openId && docked && !event.defaultPrevented) dismiss();
+        // Escape inside a dialog closes that dialog only.
+        const inDialog = (event.target as Element).closest("dialog");
+        if (event.key === "Escape" && openId && docked && !inDialog && !event.defaultPrevented) {
+          dismiss();
+        }
       }}
     >
       <div className="flex min-w-0 flex-1 flex-col">

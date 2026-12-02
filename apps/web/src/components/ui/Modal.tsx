@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { ToastRegion } from "./ToastProvider";
 
 // A native modal dialog: the browser traps focus, handles Escape and restores focus.
 export function Modal({
@@ -16,7 +17,8 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
+  // Closing before the element leaves the page lets the browser return focus where it was.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
     return () => dialog?.close();
@@ -37,6 +39,7 @@ export function Modal({
       className={`rounded border border-rule-control bg-paper p-0 text-ink shadow-float ${className}`}
     >
       {children}
+      <ToastRegion />
     </dialog>
   );
 }

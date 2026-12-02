@@ -23,6 +23,16 @@ test("an analyst signs in, opens the queue and reads an alert", async ({ page })
   await expect(page).toHaveURL(/alert=\d+/);
   await expect(page.getByRole("heading", { name: /Tests applied/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Supporting transactions/ })).toBeVisible();
+  // Escape on the shortcut help leaves the evidence open and gives focus back.
+  await expect(first).toBeFocused();
+  await page.keyboard.press("?");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(help).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await expect(page).toHaveURL(/alert=\d+/);
+  await expect(first).toBeFocused();
+
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/alerts$/);
   await expect(first).toBeFocused();
