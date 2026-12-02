@@ -1,5 +1,6 @@
 import type { AlertListQuery } from "@casetrace/shared";
-import { and, asc, count, desc, eq, gte, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNull, lt, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../../db/client.js";
 import {
   alerts,
@@ -8,15 +9,25 @@ import {
   customers,
   rules,
   transactions,
+  users,
 } from "../../db/schema.js";
 import { offsetFor } from "../../utils/pagination.js";
 import { transactionColumns } from "../transactions/transaction-repository.js";
+
+// The users table is joined twice: once for the owner and once for whoever closed the alert.
+const assignee = alias(users, "assignee");
+const closer = alias(users, "closer");
 
 const alertColumns = {
   id: alerts.id,
   score: alerts.score,
   status: alerts.status,
   assigneeId: alerts.assigneeId,
+  assigneeName: assignee.name,
+  closedReason: alerts.closedReason,
+  closedNote: alerts.closedNote,
+  closedByName: closer.name,
+  closedAt: alerts.closedAt,
   periodStart: alerts.periodStart,
   periodEnd: alerts.periodEnd,
   createdAt: alerts.createdAt,
@@ -33,29 +44,45 @@ const alertColumns = {
   customerRiskRating: customers.riskRating,
 };
 
-function filters(query: AlertListQuery): SQL | undefined {
+function assigneeFilter(query: AlertListQuery, userId: number): SQL | undefined {
+  if (query.assignee === "me") return eq(alerts.assigneeId, userId);
+  if (query.assignee === "none") return isNull(alerts.assigneeId);
+  return undefined;
+}
+
+function filters(query: AlertListQuery, userId: number): SQL | undefined {
   return and(
     query.status ? eq(alerts.status, query.status) : undefined,
     query.ruleCode ? eq(rules.code, query.ruleCode) : undefined,
     query.typology ? eq(rules.typology, query.typology) : undefined,
     query.customerId ? eq(alerts.customerId, query.customerId) : undefined,
     query.minScore !== undefined ? gte(alerts.score, query.minScore) : undefined,
+    assigneeFilter(query, userId),
+    query.periodFrom ? gte(alerts.periodEnd, new Date(query.periodFrom)) : undefined,
+    query.periodTo ? lt(alerts.periodStart, new Date(query.periodTo)) : undefined,
   );
 }
 
+// Alerts joined with their rule, customer and the staff named on them.
+function selectAlerts(db: DbOrTx) {
+  return db
+    .select(alertColumns)
+    .from(alerts)
+    .innerJoin(rules, eq(rules.id, alerts.ruleId))
+    .innerJoin(customers, eq(customers.id, alerts.customerId))
+    .leftJoin(assignee, eq(assignee.id, alerts.assigneeId))
+    .leftJoin(closer, eq(closer.id, alerts.closedById));
+}
+
 // Highest score first by default; the id breaks ties so pages are stable.
-export async function listAlerts(db: DbOrTx, query: AlertListQuery) {
-  const where = filters(query);
+export async function listAlerts(db: DbOrTx, query: AlertListQuery, userId: number) {
+  const where = filters(query, userId);
   const order =
-    query.sort === "newest"
-      ? [desc(alerts.createdAt), desc(alerts.id)]
+    query.sort === "activity"
+      ? [desc(alerts.periodEnd), desc(alerts.id)]
       : [desc(alerts.score), asc(alerts.id)];
   const [rows, [totals]] = await Promise.all([
-    db
-      .select(alertColumns)
-      .from(alerts)
-      .innerJoin(rules, eq(rules.id, alerts.ruleId))
-      .innerJoin(customers, eq(customers.id, alerts.customerId))
+    selectAlerts(db)
       .where(where)
       .orderBy(...order)
       .limit(query.pageSize)
@@ -70,14 +97,31 @@ export async function listAlerts(db: DbOrTx, query: AlertListQuery) {
 }
 
 export async function findAlert(db: DbOrTx, id: number) {
-  const [row] = await db
-    .select(alertColumns)
-    .from(alerts)
-    .innerJoin(rules, eq(rules.id, alerts.ruleId))
-    .innerJoin(customers, eq(customers.id, alerts.customerId))
-    .where(eq(alerts.id, id))
-    .limit(1);
+  const [row] = await selectAlerts(db).where(eq(alerts.id, id)).limit(1);
   return row;
+}
+
+// Locks the alert row until the transaction ends, so two analysts cannot change it at once.
+export async function lockAlert(db: DbOrTx, id: number) {
+  const [row] = await db
+    .select({ status: alerts.status, assigneeId: alerts.assigneeId })
+    .from(alerts)
+    .where(eq(alerts.id, id))
+    .for("update");
+  return row;
+}
+
+export async function updateAlert(
+  db: DbOrTx,
+  id: number,
+  changes: Partial<typeof alerts.$inferInsert>,
+): Promise<void> {
+  await db.update(alerts).set(changes).where(eq(alerts.id, id));
+}
+
+export async function findUserName(db: DbOrTx, userId: number): Promise<string | undefined> {
+  const [row] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+  return row?.name;
 }
 
 // The transactions that triggered the alert, in booking order.

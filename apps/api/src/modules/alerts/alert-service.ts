@@ -19,6 +19,7 @@ function toSummary(row: AlertRow): AlertSummary {
     score: row.score,
     status: row.status,
     assigneeId: row.assigneeId,
+    assigneeName: row.assigneeName,
     summary: evidenceSchema.parse(row.evidence).summary,
     periodStart: row.periodStart.toISOString(),
     periodEnd: row.periodEnd.toISOString(),
@@ -39,11 +40,23 @@ function toSummary(row: AlertRow): AlertSummary {
   };
 }
 
+// The database guarantees the closure columns are filled together.
+function toClosure(row: AlertRow): AlertDetail["closure"] {
+  if (!row.closedReason || !row.closedNote || !row.closedByName || !row.closedAt) return null;
+  return {
+    reason: row.closedReason,
+    note: row.closedNote,
+    closedByName: row.closedByName,
+    closedAt: row.closedAt.toISOString(),
+  };
+}
+
 export async function getAlertPage(
   ctx: AppContext,
   query: AlertListQuery,
+  userId: number,
 ): Promise<Paginated<AlertSummary>> {
-  const { rows, total } = await listAlerts(ctx.db, query);
+  const { rows, total } = await listAlerts(ctx.db, query, userId);
   return toPage(rows.map(toSummary), total, query);
 }
 
@@ -56,5 +69,6 @@ export async function getAlertDetail(ctx: AppContext, id: number): Promise<Alert
     ruleVersion: row.ruleVersion,
     evidence: evidenceSchema.parse(row.evidence),
     transactions: transactions.map(toTransaction),
+    closure: toClosure(row),
   };
 }
