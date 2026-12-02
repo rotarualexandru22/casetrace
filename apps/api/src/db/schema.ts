@@ -1,15 +1,19 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   char,
   check,
   index,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
   text,
   timestamp,
   unique,
+  uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // Enumerated values shared by several tables.
@@ -40,6 +44,7 @@ export const typology = pgEnum("typology", [
   "shell_company",
   "p2p_crypto",
 ]);
+export const userRole = pgEnum("user_role", ["analyst", "qa", "admin"]);
 
 // Auto-increment primary key shared by every table.
 const id = () => bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity();
@@ -150,4 +155,67 @@ export const syntheticLabels = pgTable(
     createdAt: createdAt(),
   },
   (t) => [unique("synthetic_labels_customer_typology_key").on(t.customerId, t.typology)],
+);
+
+// Staff who use the workbench; there is no public sign-up.
+export const users = pgTable(
+  "users",
+  {
+    id: id(),
+    email: text().notNull(),
+    name: text().notNull(),
+    passwordHash: text().notNull(),
+    role: userRole().notNull(),
+    isActive: boolean().notNull().default(true),
+    lastLoginAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("users_email_key").on(t.email),
+    check("users_email_lowercase", sql`${t.email} = lower(${t.email})`),
+  ],
+);
+
+// Refresh tokens are stored only as SHA-256 hashes. Each login starts a family; every refresh
+// revokes the used token and links it to its replacement, so reuse of an old token is detectable.
+export const refreshTokens = pgTable(
+  "refresh_tokens",
+  {
+    id: id(),
+    userId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    tokenHash: text().notNull(),
+    familyId: uuid().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    revokedAt: timestamp({ withTimezone: true }),
+    replacedById: bigint({ mode: "number" }).references((): AnyPgColumn => refreshTokens.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("refresh_tokens_token_hash_key").on(t.tokenHash),
+    index("refresh_tokens_user_id_idx").on(t.userId),
+    index("refresh_tokens_family_id_idx").on(t.familyId),
+  ],
+);
+
+// Append-only record of every state-changing action; a trigger rejects UPDATE and DELETE.
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: id(),
+    // Empty for actions without an authenticated user, such as a failed login.
+    actorId: bigint({ mode: "number" }).references(() => users.id),
+    action: text().notNull(),
+    entityType: text().notNull(),
+    entityId: text(),
+    before: jsonb(),
+    after: jsonb(),
+    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("audit_log_entity_idx").on(t.entityType, t.entityId),
+    index("audit_log_actor_id_idx").on(t.actorId),
+    index("audit_log_at_idx").on(t.at),
+  ],
 );

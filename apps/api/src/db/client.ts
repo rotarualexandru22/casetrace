@@ -11,3 +11,9 @@ export function createDb(connectionString: string = getDatabaseUrl()) {
 }
 
 export type Db = ReturnType<typeof createDb>["db"];
+
+// A transaction handle, as passed to the callback of db.transaction().
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+// Repository functions accept either the pool-backed instance or an open transaction.
+export type DbOrTx = Db | Tx;
