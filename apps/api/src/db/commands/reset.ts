@@ -1,7 +1,8 @@
-import { createDb, getDatabaseUrl } from "../client.js";
+import { createDb } from "../client.js";
+import { getDatabaseUrl } from "../database-url.js";
 import { assertLocalDatabase } from "../local-guard.js";
-import { runMigrations } from "../migrate.js";
-import { dropAllTables } from "../reset.js";
+import { runMigrations } from "../run-migrations.js";
+import { dropAllTables } from "../drop-schema.js";
 import { generateDataset } from "../seed/generate-dataset.js";
 import { seedDatabase } from "../seed/seed-database.js";
 

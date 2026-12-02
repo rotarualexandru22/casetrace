@@ -1,5 +1,5 @@
 import { createDb } from "../client.js";
-import { runMigrations } from "../migrate.js";
+import { runMigrations } from "../run-migrations.js";
 
 const { db, pool } = createDb();
 try {
