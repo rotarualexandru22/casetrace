@@ -56,14 +56,16 @@ export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: Sessi
 
   const escalate = useMutation({
     mutationFn: async (alertIds: number[]) => {
-      if (choosing === "case" && joinable) {
+      if (choosing === "case") {
+        // The case may have gone to QA while the chooser was open.
+        if (!joinable) throw new Error("This case can no longer take alerts.");
         const detail = await caseApi.addAlerts(joinable.id, alertIds);
         client.setQueryData(["case", detail.id], detail);
         return { path: `/cases/${detail.id}`, message: `${caseReference(detail.id)} updated.` };
       }
       const sar = await sarApi.create({ customerId: alert.customer.id, alertIds });
       client.setQueryData(["sar", sar.id], sar);
-      return { path: `/sars/${sar.id}`, message: `${sarReference(sar.id)} drafted.` };
+      return { path: `/sars/${sar.id}`, message: `${sarReference(sar.id)} ready to edit.` };
     },
     onSuccess: ({ path, message }) => {
       const stale = [
@@ -87,7 +89,7 @@ export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: Sessi
     },
   });
 
-  const caseLabel = joinable ? `Add to ${caseReference(joinable.id)}` : "";
+  const caseLabel = joinable ? `Add to ${caseReference(joinable.id)}` : "Add to case";
   if (!choosing) {
     return (
       <>
