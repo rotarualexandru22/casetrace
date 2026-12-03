@@ -113,18 +113,45 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `POST /api/alerts/:id/release` | Analyst, owner | Return an alert to the queue |
 | `POST /api/alerts/:id/close` | Analyst, owner | Close as a false positive with a reason category and a note |
 
-Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts, alert triage and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
+| `GET /api/cases` | Signed in | Paginated cases with days open and SLA breach; filters `status`, `priority`, `assignee` (`me`), `customerId`, `breached` |
+| `POST /api/cases` | Analyst | Open a case from `alertIds` the analyst owns, all for one customer |
+| `GET /api/cases/:id` | Signed in | One case with customer, alerts, notes and RFIs |
+| `GET /api/cases/:id/transactions` | Signed in | The customer's transactions, marking those the case's alerts flagged; filter `flagged` |
+| `POST /api/cases/:id/alerts`, `/start`, `/priority`, `/notes`, `/submit` | Analyst, owner | Add alerts, start, change priority with a reason, add a note, submit to QA |
+| `POST /api/cases/:id/rfis` | Analyst, owner | Record a request for information as sent |
+| `GET /api/cases/:id/rfis/:rfiId/activity` | Signed in | Account activity since the RFI |
+| `POST /api/cases/:id/rfis/:rfiId/reminders`, `/response`, `/decision` | Analyst, owner | Record a due reminder, a reply, or the outcome |
+| `POST /api/cases/:id/rfis/:rfiId/simulate-reply`, `/fast-forward` | Analyst, owner | Demo controls |
+
+Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts, alert triage, every case and RFI change and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
 
 ## Web app
 
 - **Alert queue:** filter by review state, rule, score, activity period and owner; sort and paginate. The view lives in the address bar, so it survives a reload and can be shared.
 - **Evidence panel:** the finding, each rule test with the observed value beside the threshold stored on the alert, the supporting transactions and the customer profile. Partial evidence is labelled as such.
-- **Triage:** analysts assign, release and close alerts as false positives. QA reviewers and admins read only.
+- **Triage:** analysts assign, release and close alerts as false positives, or move them into a case. QA reviewers and admins read only.
+- **Case workbench:** a case list with SLA and RFI indicators; a case page with the alerts and their evidence, RFIs, notes, the transaction timeline with flagged payments highlighted and the customer profile.
 - **Keyboard:** arrow keys or `j` / `k` move, `Enter` opens, `Esc` closes, `a` assigns, `x` closes as false positive, `?` lists the shortcuts. Single-letter keys can be switched off.
 - **Themes:** light and dark, following the system until chosen.
 - **Sessions:** an expired access token is renewed once and the request replayed. Pages are guarded in the browser, because the auth cookies are scoped to `/api`; the API enforces every permission.
 
 Money is formatted from the decimal strings with integer arithmetic, never through floating point. All times are shown in UTC.
+
+## Cases and requests for information
+
+An analyst opens a case from alerts they own; a customer has at most one open case. The workflow is enforced by the API:
+
+```
+open ──► in_progress ⇄ pending_rfi
+             └──────► pending_qa
+```
+
+- **Priority and SLA:** the highest alert score sets the priority (80+ high, 50 to 79 medium, below 50 low) and the due date (10, 20 or 30 days from opening). The owner can change the priority with a reason.
+- **RFI timetable:** first reminder on day 5, final reminder on day 8, decision on day 10. A reply is assessed as satisfactory or insufficient; "no response" is possible only after both reminders and the due date. The current step is derived from stored dates, so no scheduler is needed.
+- **Demo controls:** no emails are sent and no customer exists. "Simulate customer reply" records a prepared answer, labelled as simulated; "Fast-forward" moves one RFI to its next step. Both are audited.
+- **Concurrency:** every change locks the case row, and database constraints allow one open case per customer and one open RFI per case.
+
+All service levels and timings are invented demo values, not regulatory deadlines. QA review and closing a case are not built yet.
 
 ## Rules engine
 
