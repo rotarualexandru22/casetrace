@@ -116,8 +116,9 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/sars` | Signed in | Paginated SARs; `view` (`queue`, `todo`, `mine`, `all`), `status`, `source` |
 | `GET /api/sars/:id` | Signed in | One SAR with its sections and alerts; a draft is visible to its author only |
 | `POST /api/sars` | Analyst, admin | Start a draft about a customer; analysts may link their `alertIds`, admins give a referral `source` |
-| `PUT /api/sars/:id`, `POST /api/sars/:id/discard` | Author | Save or discard a draft |
-| `POST /api/sars/:id/submit` | Author | File the SAR and take it (`destination: me`) or queue it |
+| `PUT /api/sars/:id`, `POST /api/sars/:id/discard` | Author | Save or discard a draft; a save names the `version` it was edited from |
+| `POST /api/sars/:id/alerts/:alertId/remove` | Author | Take an alert out of a draft |
+| `POST /api/sars/:id/submit` | Author | File the `version` shown, and take it (`destination: me`) or queue it |
 | `POST /api/sars/take-next`, `/:id/take` | Analyst | Take the next or a chosen SAR from the queue |
 | `POST /api/sars/:id/assign` | Admin | Give an unopened SAR to an analyst |
 | `POST /api/sars/:id/open-case` | Analyst, assignee | Open a case from the SAR, or add it to the customer's open case |
@@ -157,6 +158,7 @@ draft ──► queued ──► assigned ──► opened (case)
 ```
 
 - **Content:** summary, who, where and why suspicious are required; what, when and how are optional. A filed SAR cannot be changed.
+- **Drafts:** adding alerts extends the draft without replacing the author's text. A save or filing based on an older copy is rejected (`stale_draft`), and an alert that has since been closed or moved can be removed.
 - **Sources:** analysts write their own, from alerts or about a customer. Admins record referrals from branch staff, customer service or another team, and a set of invented referrals seeds the demo.
 - **Queue:** taken by priority, then age. Two analysts asking for the next SAR receive different ones.
 - **Priority:** the highest linked alert score; without alerts the author chooses.

@@ -1,4 +1,5 @@
 import type {
+  AlertSummary,
   CreateSarRequest,
   CustomerDetail,
   SaveSarRequest,
@@ -18,12 +19,13 @@ import { getCustomerDetail } from "../customers/customer-service.js";
 import { listRecentTransactions } from "../transactions/transaction-repository.js";
 import { toTransaction } from "../transactions/transaction-service.js";
 import { lockSar, sarConflict } from "./sar-change.js";
-import { prefillSections } from "./sar-prefill.js";
+import { extendSections, prefillSections } from "./sar-prefill.js";
 import {
   findDraft,
   insertSar,
   linkSarAlerts,
   listSarAlertIds,
+  unlinkSarAlert,
   unlinkSarAlerts,
   updateSar,
   type LockedSar,
@@ -33,26 +35,58 @@ import { getSarDetail } from "./sar-service.js";
 // Transactions read to prefill a SAR that has no alerts.
 const RECENT_TRANSACTIONS = 100;
 
+async function draftAlerts(tx: DbOrTx, sarId: number) {
+  return (await listAlertsInSar(tx, sarId)).map(toAlertSummary);
+}
+
+const toPrefillAlert = (a: AlertSummary) => ({
+  id: a.id,
+  ruleName: a.rule.name,
+  summary: a.summary,
+  periodStart: new Date(a.periodStart),
+  periodEnd: new Date(a.periodEnd),
+});
+
+// A draft shows the priority it would be filed with; without alerts it keeps the author's.
+function priorityFromAlerts(alerts: AlertSummary[]) {
+  return alerts.length
+    ? { priority: priorityForScore(Math.max(...alerts.map((a) => a.score))) }
+    : {};
+}
+
 // Fills the factual sections of a new draft from its alerts, or from recent activity without any.
 async function prefillDraft(tx: DbOrTx, sarId: number, profile: CustomerDetail) {
-  const alerts = (await listAlertsInSar(tx, sarId)).map(toAlertSummary);
+  const alerts = await draftAlerts(tx, sarId);
   const rows = [];
   for (const alert of alerts) rows.push(...(await listAlertTransactions(tx, alert.id)));
   if (!alerts.length) {
     rows.push(...(await listRecentTransactions(tx, profile.id, RECENT_TRANSACTIONS)));
   }
-  const sections = prefillSections(
-    profile,
-    rows.map(toTransaction),
-    alerts.map((a) => ({
-      id: a.id,
-      ruleName: a.rule.name,
-      summary: a.summary,
-      periodStart: new Date(a.periodStart),
-      periodEnd: new Date(a.periodEnd),
-    })),
+  const sections = prefillSections(profile, rows.map(toTransaction), alerts.map(toPrefillAlert));
+  await updateSar(tx, sarId, { ...sections, ...priorityFromAlerts(alerts) });
+}
+
+// Links further alerts to an existing draft, extends its text and audits the addition.
+async function addToDraft(tx: DbOrTx, draft: LockedSar, alertIds: number[], userId: number) {
+  const linked = new Set(await listSarAlertIds(tx, draft.id));
+  const added = alertIds.filter((id) => !linked.has(id));
+  if (!added.length) return;
+  await linkSarAlerts(tx, draft.id, added);
+  const alerts = await draftAlerts(tx, draft.id);
+  const all = alerts.map(toPrefillAlert);
+  const text = extendSections(
+    draft,
+    all.filter((a) => added.includes(a.id)),
+    all,
   );
-  await updateSar(tx, sarId, sections);
+  await updateSar(tx, draft.id, { ...text, ...priorityFromAlerts(alerts) });
+  await recordAudit(tx, {
+    actorId: userId,
+    action: "sar.alerts_added",
+    entityType: "sar",
+    entityId: draft.id,
+    after: { alertIds: added },
+  });
 }
 
 // Analysts raise SARs as themselves; admins record referrals from elsewhere, without alerts.
@@ -66,7 +100,7 @@ function sourceFor(user: SessionUser, request: CreateSarRequest) {
   return request.source;
 }
 
-// Starts a draft, or adds the alerts to the draft this author already has for the customer.
+// Starts a draft, or adds the alerts to the author's draft for the same customer and source.
 export async function createDraft(ctx: AppContext, user: SessionUser, request: CreateSarRequest) {
   const { customerId, alertIds } = request;
   const source = sourceFor(user, request);
@@ -79,9 +113,9 @@ export async function createDraft(ctx: AppContext, user: SessionUser, request: C
         throw sarConflict("mixed_customers", "These alerts belong to another customer.");
       }
     }
-    const existing = await findDraft(tx, user.id, customerId);
+    const existing = await findDraft(tx, { authorId: user.id, customerId, source });
     if (existing) {
-      await linkSarAlerts(tx, existing.id, alertIds);
+      await addToDraft(tx, existing, alertIds, user.id);
       return { id: existing.id, created: false };
     }
     const id = await insertSar(tx, { customerId, source, authorId: user.id });
@@ -111,21 +145,54 @@ async function lockDraft(tx: DbOrTx, sarId: number, userId: number): Promise<Loc
   return sar;
 }
 
+// Rejects a save or filing based on an older copy of the draft.
+function assertCurrent(sar: LockedSar, version: string): void {
+  if (sar.updatedAt.getTime() !== Date.parse(version)) {
+    throw sarConflict("stale_draft", "This draft changed elsewhere. Load the latest version.");
+  }
+}
+
 export async function saveDraft(
   ctx: AppContext,
   sarId: number,
   userId: number,
-  { sections, priority }: SaveSarRequest,
+  { version, sections, priority }: SaveSarRequest,
 ) {
   await ctx.db.transaction(async (tx) => {
-    await lockDraft(tx, sarId, userId);
-    await updateSar(tx, sarId, { ...sections, priority });
+    assertCurrent(await lockDraft(tx, sarId, userId), version);
+    const alerts = await draftAlerts(tx, sarId);
+    const saved = { ...sections, priority, ...priorityFromAlerts(alerts) };
+    await updateSar(tx, sarId, saved);
     await recordAudit(tx, {
       actorId: userId,
       action: "sar.saved",
       entityType: "sar",
       entityId: sarId,
-      after: { priority },
+      after: { priority: saved.priority },
+    });
+  });
+  return getSarDetail(ctx, sarId, userId);
+}
+
+// Takes one alert out of a draft, e.g. one that has since been closed or moved elsewhere.
+export async function removeDraftAlert(
+  ctx: AppContext,
+  sarId: number,
+  userId: number,
+  alertId: number,
+) {
+  await ctx.db.transaction(async (tx) => {
+    await lockDraft(tx, sarId, userId);
+    if (!(await unlinkSarAlert(tx, sarId, alertId))) {
+      throw HttpError.notFound("That alert is not part of this draft.");
+    }
+    await updateSar(tx, sarId, priorityFromAlerts(await draftAlerts(tx, sarId)));
+    await recordAudit(tx, {
+      actorId: userId,
+      action: "sar.alert_removed",
+      entityType: "sar",
+      entityId: sarId,
+      before: { alertId },
     });
   });
   return getSarDetail(ctx, sarId, userId);
@@ -134,6 +201,7 @@ export async function saveDraft(
 export async function discardDraft(ctx: AppContext, sarId: number, userId: number) {
   await ctx.db.transaction(async (tx) => {
     await lockDraft(tx, sarId, userId);
+    const alertIds = await listSarAlertIds(tx, sarId);
     await unlinkSarAlerts(tx, sarId);
     await updateSar(tx, sarId, { status: "discarded" });
     await recordAudit(tx, {
@@ -141,6 +209,7 @@ export async function discardDraft(ctx: AppContext, sarId: number, userId: numbe
       action: "sar.discarded",
       entityType: "sar",
       entityId: sarId,
+      before: { alertIds },
     });
   });
 }
@@ -151,13 +220,14 @@ export async function submitSar(
   ctx: AppContext,
   sarId: number,
   user: SessionUser,
-  { sections, priority, destination }: SubmitSarRequest,
+  { version, sections, priority, destination }: SubmitSarRequest,
 ) {
   if (destination === "me" && user.role !== "analyst") {
     throw HttpError.badRequest("Only an analyst can take a SAR.");
   }
   await ctx.db.transaction(async (tx) => {
     const sar = await lockDraft(tx, sarId, user.id);
+    assertCurrent(sar, version);
     const alertIds = await listSarAlertIds(tx, sarId);
     const claimed = alertIds.length ? await claimAlerts(tx, alertIds, user.id) : null;
     const openCase = await findOpenCase(tx, sar.customerId);

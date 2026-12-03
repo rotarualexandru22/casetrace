@@ -8,7 +8,6 @@ import { ServerNotice } from "@/components/layout/ServerNotice";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Spinner } from "@/components/ui/Spinner";
-import { useKeptFocus } from "@/hooks/use-kept-focus";
 import { useSession } from "@/hooks/use-session";
 import { useSlow } from "@/hooks/use-slow";
 import { ApiError } from "@/lib/api-client";
@@ -16,8 +15,7 @@ import { formatDate } from "@/lib/format";
 import { sarApi } from "@/lib/sar-api";
 import { SAR_SOURCE_LABELS, SAR_STATUS_LABELS, sarReference } from "./labels";
 import { SarActions } from "./SarActions";
-import { SarDocument } from "./SarDocument";
-import { SarEditor } from "./SarEditor";
+import { SarBody } from "./SarBody";
 import { useSarChange } from "./use-sar-change";
 
 // One SAR: the author's editable draft, or the filed document with its next step.
@@ -26,16 +24,17 @@ export function SarView({ sarId }: { sarId: number }) {
   const query = useQuery({
     queryKey: ["sar", sarId],
     queryFn: () => sarApi.detail(sarId),
-    // A background refetch must not replace what the author is typing.
-    refetchOnWindowFocus: false,
+    // A draft is edited from a fresh copy, never from an older cached one.
+    refetchOnMount: "always",
   });
   const save = useSarChange(sarId);
   const slow = useSlow(query.isFetching);
-  const body = useKeptFocus<HTMLDivElement>();
   const sar = query.data;
   const missing = query.error instanceof ApiError && query.error.status === 404;
 
-  if (!user || !sar) {
+  const staleDraft = sar?.status === "draft" && !query.isFetchedAfterMount;
+
+  if (!user || !sar || staleDraft) {
     return (
       <div className="flex flex-col items-start gap-3 p-4">
         {query.isError ? (
@@ -79,15 +78,7 @@ export function SarView({ sarId }: { sarId: number }) {
         }
       />
       {!draft && <SarActions sar={sar} user={user} save={save} />}
-      <div
-        ref={body}
-        tabIndex={-1}
-        role="region"
-        aria-label="SAR"
-        className="min-h-0 flex-1 overflow-auto p-4 pb-8"
-      >
-        {draft ? <SarEditor sar={sar} user={user} save={save} /> : <SarDocument sar={sar} />}
-      </div>
+      <SarBody sar={sar} user={user} save={save} />
     </div>
   );
 }

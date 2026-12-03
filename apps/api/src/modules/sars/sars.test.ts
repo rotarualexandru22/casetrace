@@ -57,6 +57,11 @@ describe("/api/sars", () => {
     return who.post("/api/sars").send({ customerId, alertIds });
   }
 
+  const filingOf = (draft: { body: { version: string } }) => ({
+    ...filing,
+    version: draft.body.version,
+  });
+
   it("requires authentication and keeps QA read-only", async () => {
     expect((await request(t.app).get("/api/sars")).status).toBe(401);
     expect((await qa.get("/api/sars?view=all")).status).toBe(200);
@@ -90,7 +95,7 @@ describe("/api/sars", () => {
     expect(second.status).toBe(200);
     expect(second.body).toMatchObject({ id: first.body.id, alertCount: 2 });
     expect((await other.get(`/api/sars/${first.body.id}`)).status).toBe(404);
-    const stolen = await other.post(`/api/sars/${first.body.id}/submit`).send(filing);
+    const stolen = await other.post(`/api/sars/${first.body.id}/submit`).send(filingOf(second));
     expect(stolen.body.error.code).toBe("not_sar_author");
   });
 
@@ -109,14 +114,21 @@ describe("/api/sars", () => {
     const draft = await draftFor(analyst, customerId);
     const url = `/api/sars/${draft.body.id}`;
     const partial = { ...SAR_SECTIONS, reason: "" };
-    expect(
-      (await analyst.put(url).send({ sections: partial, priority: "low" })).body.sections.reason,
-    ).toBe("");
-    const refused = await analyst.post(`${url}/submit`).send({ ...filing, sections: partial });
+    const saved = await analyst
+      .put(url)
+      .send({ version: draft.body.version, sections: partial, priority: "low" });
+    expect(saved.body.sections.reason).toBe("");
+    const stale = await analyst.post(`${url}/submit`).send(filingOf(draft));
+    expect(stale.body.error.code).toBe("stale_draft");
+    const refused = await analyst
+      .post(`${url}/submit`)
+      .send({ ...filingOf(saved), sections: partial });
     expect(refused.status).toBe(400);
-    const filed = await analyst.post(`${url}/submit`).send({ ...filing, priority: "low" });
+    const filed = await analyst.post(`${url}/submit`).send({ ...filingOf(saved), priority: "low" });
     expect(filed.body).toMatchObject({ status: "queued", priority: "low", assigneeId: null });
-    const again = await analyst.put(url).send({ sections: SAR_SECTIONS, priority: "low" });
+    const again = await analyst
+      .put(url)
+      .send({ version: filed.body.version, sections: SAR_SECTIONS, priority: "low" });
     expect(again.body.error.code).toBe("sar_not_draft");
     expect(await actionsFor(draft.body.id)).toEqual(["sar.created", "sar.saved", "sar.submitted"]);
   });
@@ -135,8 +147,35 @@ describe("/api/sars", () => {
     await claim(analyst, ...ids);
     const draft = await draftFor(analyst, customerId, ids);
     expect((await analyst.post(`/api/alerts/${ids[0]}/release`)).status).toBe(200);
-    const res = await analyst.post(`/api/sars/${draft.body.id}/submit`).send(filing);
+    const url = `/api/sars/${draft.body.id}`;
+    const res = await analyst.post(`${url}/submit`).send(filingOf(draft));
     expect(res.body.error.code).toBe("not_alert_owner");
+
+    expect((await other.post(`${url}/alerts/${ids[0]}/remove`)).body.error.code).toBe(
+      "not_sar_author",
+    );
+    const removed = await analyst.post(`${url}/alerts/${ids[0]}/remove`);
+    expect(removed.body.alertCount).toBe(0);
+    expect((await analyst.post(`${url}/submit`).send(filingOf(removed))).status).toBe(200);
+    expect(await actionsFor(draft.body.id)).toContain("sar.alert_removed");
+  });
+
+  it("extends a reused draft with later alerts and keeps referral sources apart", async () => {
+    const { ids, customerId } = await makeAlerts(30, 85);
+    await claim(analyst, ...ids);
+    const first = await draftFor(analyst, customerId, [ids[0]!]);
+    expect(first.body.priority).toBe("low");
+    const second = await draftFor(analyst, customerId, [ids[1]!]);
+    expect(second.body.priority).toBe("high");
+    expect(second.body.sections.activity.split("\n")).toHaveLength(2);
+    expect(second.body.sections.timing).toBe("Flagged activity from 2026-09-01 to 2026-09-02.");
+    expect(await actionsFor(first.body.id)).toContain("sar.alerts_added");
+
+    const referral = (source: string) => admin.post("/api/sars").send({ customerId, source });
+    const branch = await referral("branch_staff");
+    const service = await referral("customer_service");
+    expect(service.body.id).not.toBe(branch.body.id);
+    expect(service.body.source).toBe("customer_service");
   });
 
   it("discards a draft and leaves its alerts with the analyst", async () => {
@@ -186,10 +225,9 @@ describe("/api/sars", () => {
     ).toBe(400);
     const draft = await admin.post("/api/sars").send({ customerId, source: "branch_staff" });
     const url = `/api/sars/${draft.body.id}`;
-    expect((await admin.post(`${url}/submit`).send({ ...filing, destination: "me" })).status).toBe(
-      400,
-    );
-    expect((await admin.post(`${url}/submit`).send(filing)).body.status).toBe("queued");
+    const self = await admin.post(`${url}/submit`).send({ ...filingOf(draft), destination: "me" });
+    expect(self.status).toBe(400);
+    expect((await admin.post(`${url}/submit`).send(filingOf(draft))).body.status).toBe("queued");
 
     const qaId = await userId(ROLE_EMAILS.qa);
     expect((await admin.post(`${url}/assign`).send({ assigneeId: qaId })).status).toBe(400);

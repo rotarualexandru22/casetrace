@@ -14,6 +14,7 @@ export interface PrefillAlert {
 }
 
 const MAX_COUNTERPARTIES = 15;
+const PERIOD_PREFIX = "Flagged activity from ";
 
 const day = (value: string | number | Date) => new Date(value).toISOString().slice(0, 10);
 const unique = (values: string[]) => [...new Set(values)].sort();
@@ -23,7 +24,23 @@ function period(alerts: PrefillAlert[]): string[] {
   if (!alerts.length) return [];
   const from = Math.min(...alerts.map((a) => a.periodStart.getTime()));
   const to = Math.max(...alerts.map((a) => a.periodEnd.getTime()));
-  return [`Flagged activity from ${day(from)} to ${day(to)}.`];
+  return [`${PERIOD_PREFIX}${day(from)} to ${day(to)}.`];
+}
+
+const activityLine = (a: PrefillAlert) =>
+  `AL-${String(a.id).padStart(4, "0")} ${a.ruleName}: ${a.summary}`;
+
+// Adds later alerts to a draft's What and When, keeping everything the author wrote.
+export function extendSections(
+  current: Pick<SarSections, "activity" | "timing">,
+  added: PrefillAlert[],
+  all: PrefillAlert[],
+) {
+  const kept = current.timing.split("\n").filter((line) => line && !line.startsWith(PERIOD_PREFIX));
+  return {
+    activity: fit([current.activity, ...added.map(activityLine)].filter(Boolean)),
+    timing: fit([...period(all), ...kept]),
+  };
 }
 
 // Starting text for a new SAR: facts from the records. Summary and reason are left to the author.
@@ -58,9 +75,7 @@ export function prefillSections(
     who: fit(who),
     locations: fit(locations),
     reason: "",
-    activity: fit(
-      alerts.map((a) => `AL-${String(a.id).padStart(4, "0")} ${a.ruleName}: ${a.summary}`),
-    ),
+    activity: fit(alerts.map(activityLine)),
     timing: fit(period(alerts)),
     method: "",
   };

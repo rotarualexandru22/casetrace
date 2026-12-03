@@ -81,6 +81,7 @@ export async function fileSar(
   const draft = await who.post("/api/sars").send({ customerId, alertIds: options.alertIds ?? [] });
   expect(draft.status, JSON.stringify(draft.body)).toBeLessThan(300);
   const filed = await who.post(`/api/sars/${draft.body.id}/submit`).send({
+    version: draft.body.version,
     sections: SAR_SECTIONS,
     priority: options.priority ?? "medium",
     destination: options.destination ?? "me",

@@ -67,13 +67,18 @@ export const createSarRequestSchema = z.object({
   source: z.enum(REFERRAL_SOURCES).optional(),
 });
 
+// The draft as the author last saw it, so newer text is never silently overwritten.
+const versionSchema = isoDateTimeSchema;
+
 export const saveSarRequestSchema = z.object({
+  version: versionSchema,
   sections: sarSectionsSchema,
   // Used only without linked alerts; otherwise the highest alert score decides.
   priority: casePrioritySchema,
 });
 
 export const submitSarRequestSchema = z.object({
+  version: versionSchema,
   sections: completeSarSectionsSchema,
   priority: casePrioritySchema,
   destination: z.enum(SAR_DESTINATIONS),
@@ -116,6 +121,7 @@ export const sarSummarySchema = z.object({
 export type SarSummary = z.infer<typeof sarSummarySchema>;
 
 export const sarDetailSchema = sarSummarySchema.extend({
+  version: versionSchema,
   sections: sarSectionsSchema,
   alerts: z.array(alertSummarySchema),
   // The customer's open case, which this SAR would join instead of opening another.

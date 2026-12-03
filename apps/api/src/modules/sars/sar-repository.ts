@@ -28,6 +28,7 @@ const sarColumns = {
   assigneeName: assignee.name,
   caseId: sars.caseId,
   createdAt: sars.createdAt,
+  updatedAt: sars.updatedAt,
   submittedAt: sars.submittedAt,
   customerId: customers.id,
   customerName: customers.name,
@@ -139,12 +140,20 @@ export function lockPendingSars(db: DbOrTx, customerId: number, exceptId: number
     .for("update");
 }
 
-export async function findDraft(db: DbOrTx, authorId: number, customerId: number) {
+export async function findDraft(
+  db: DbOrTx,
+  draft: { authorId: number; customerId: number; source: LockedSar["source"] },
+) {
   const [row] = await db
-    .select({ id: sars.id })
+    .select()
     .from(sars)
     .where(
-      and(eq(sars.authorId, authorId), eq(sars.customerId, customerId), eq(sars.status, "draft")),
+      and(
+        eq(sars.authorId, draft.authorId),
+        eq(sars.customerId, draft.customerId),
+        eq(sars.source, draft.source),
+        eq(sars.status, "draft"),
+      ),
     )
     .limit(1);
   return row;
@@ -177,6 +186,14 @@ export async function linkSarAlerts(db: DbOrTx, sarId: number, alertIds: number[
 
 export async function unlinkSarAlerts(db: DbOrTx, sarId: number): Promise<void> {
   await db.delete(sarAlerts).where(eq(sarAlerts.sarId, sarId));
+}
+
+export async function unlinkSarAlert(db: DbOrTx, sarId: number, alertId: number) {
+  const removed = await db
+    .delete(sarAlerts)
+    .where(and(eq(sarAlerts.sarId, sarId), eq(sarAlerts.alertId, alertId)))
+    .returning({ alertId: sarAlerts.alertId });
+  return removed.length > 0;
 }
 
 export async function listSarAlertIds(db: DbOrTx, sarId: number): Promise<number[]> {

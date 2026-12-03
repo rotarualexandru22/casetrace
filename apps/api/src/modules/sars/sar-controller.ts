@@ -10,7 +10,13 @@ import { currentUser } from "../../middleware/require-role.js";
 import type { AppContext } from "../../types/app-context.js";
 import { parseIdParam } from "../../utils/params.js";
 import { assignSar, openCaseFromSar, takeNextSar, takeSar } from "./sar-assignment-service.js";
-import { createDraft, discardDraft, saveDraft, submitSar } from "./sar-draft-service.js";
+import {
+  createDraft,
+  discardDraft,
+  removeDraftAlert,
+  saveDraft,
+  submitSar,
+} from "./sar-draft-service.js";
 import { getSarDetail, getSarPage } from "./sar-service.js";
 
 // Validates request input and turns service results into responses.
@@ -41,6 +47,12 @@ export function createSarController(ctx: AppContext) {
     res.status(204).end();
   };
 
+  const removeAlert: RequestHandler = async (req, res) => {
+    const sarId = parseIdParam(req.params.sarId);
+    const alertId = parseIdParam(req.params.alertId);
+    res.json(await removeDraftAlert(ctx, sarId, currentUser(res).id, alertId));
+  };
+
   const submit: RequestHandler = async (req, res) => {
     const sarId = parseIdParam(req.params.sarId);
     const request = submitSarRequestSchema.parse(req.body);
@@ -65,5 +77,17 @@ export function createSarController(ctx: AppContext) {
     res.json(await openCaseFromSar(ctx, parseIdParam(req.params.sarId), currentUser(res).id));
   };
 
-  return { list, detail, create, save, discard, submit, take, takeNext, assign, openCase };
+  return {
+    list,
+    detail,
+    create,
+    save,
+    discard,
+    removeAlert,
+    submit,
+    take,
+    takeNext,
+    assign,
+    openCase,
+  };
 }

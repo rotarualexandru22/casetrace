@@ -27,6 +27,7 @@ export const sarApi = {
   save: (id: number, body: SaveSarRequest) => send(`/${id}`, body, "PUT"),
   submit: (id: number, body: SubmitSarRequest) => send(`/${id}/submit`, body),
   discard: (id: number) => apiRequest<void>(`/api/sars/${id}/discard`, null, { method: "POST" }),
+  removeAlert: (id: number, alertId: number) => send(`/${id}/alerts/${alertId}/remove`),
   take: (id: number) => send(`/${id}/take`),
   takeNext: () => send("/take-next"),
   assign: (id: number, assigneeId: number) => send(`/${id}/assign`, { assigneeId }),

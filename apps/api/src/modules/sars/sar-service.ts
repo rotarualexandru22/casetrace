@@ -41,6 +41,7 @@ async function toSarDetail(ctx: AppContext, row: SarRow): Promise<SarDetail> {
   const { summary, who, locations, reason, activity, timing, method } = row;
   return {
     ...toSarSummary(row),
+    version: row.updatedAt.toISOString(),
     sections: { summary, who, locations, reason, activity, timing, method },
     alerts: alerts.map(toAlertSummary),
     customerCase: openCase
