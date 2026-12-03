@@ -23,7 +23,10 @@ export async function getCustomerPage(
   return toPage(rows.map(toSummary), total, query);
 }
 
-export async function getCustomerDetail(ctx: AppContext, id: number): Promise<CustomerDetail> {
+export async function getCustomerDetail(
+  ctx: Pick<AppContext, "db">,
+  id: number,
+): Promise<CustomerDetail> {
   const customer = await findCustomer(ctx.db, id);
   if (!customer) throw HttpError.notFound("Customer not found.");
   const accounts = await listAccounts(ctx.db, id);

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { EscalateAlert } from "@/components/features/cases/EscalateAlert";
 import { caseReference } from "@/components/features/cases/labels";
+import { sarReference } from "@/components/features/sars/labels";
 import { Button } from "@/components/ui/Button";
 import { CloseAlertForm } from "./CloseAlertForm";
 import type { Triage } from "./use-triage";
@@ -61,6 +62,11 @@ export function TriageFooter({
           {detail?.caseId && pathname !== `/cases/${detail.caseId}` && (
             <Link href={`/cases/${detail.caseId}`} className="font-semibold text-ink underline">
               Open {caseReference(detail.caseId)}
+            </Link>
+          )}
+          {detail?.sarId && !detail.caseId && (
+            <Link href={`/sars/${detail.sarId}`} className="font-semibold text-ink underline">
+              Open {sarReference(detail.sarId)}
             </Link>
           )}
         </p>

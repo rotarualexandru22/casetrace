@@ -9,6 +9,7 @@ import {
   counterparties,
   customers,
   rules,
+  sarAlerts,
   transactions,
   users,
 } from "../../db/schema.js";
@@ -107,6 +108,14 @@ export function listAlertsInCase(db: DbOrTx, caseId: number) {
   return selectAlerts(db)
     .innerJoin(caseAlerts, eq(caseAlerts.alertId, alerts.id))
     .where(eq(caseAlerts.caseId, caseId))
+    .orderBy(desc(alerts.score), asc(alerts.id));
+}
+
+// The alerts a SAR was raised from, highest score first.
+export function listAlertsInSar(db: DbOrTx, sarId: number) {
+  return selectAlerts(db)
+    .innerJoin(sarAlerts, eq(sarAlerts.alertId, alerts.id))
+    .where(eq(sarAlerts.sarId, sarId))
     .orderBy(desc(alerts.score), asc(alerts.id));
 }
 

@@ -38,6 +38,18 @@ export const CasesIcon = () => (
   </Icon>
 );
 
+export const SarsIcon = () => (
+  <Icon>
+    <path d="M4 2.5h6l2.5 2.5v8.5H4zM6.5 7h4M6.5 9.5h4" />
+  </Icon>
+);
+
+export const WorkIcon = () => (
+  <Icon>
+    <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7" />
+  </Icon>
+);
+
 export const SunIcon = () => (
   <Icon>
     <circle cx="8" cy="8" r="3" />

@@ -37,6 +37,8 @@ export default defineConfig({
     {
       command: "npm run start -w @casetrace/web",
       cwd: root,
+      // Pinned, so a hosted address in the shell can never point the tests at a live system.
+      env: { API_ORIGIN: "http://localhost:4000" },
       url: "http://localhost:3000/login",
       reuseExistingServer,
     },

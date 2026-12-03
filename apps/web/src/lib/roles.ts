@@ -8,9 +8,9 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 // What each role can do in the current version, shown on the login page.
 export const ROLE_SUMMARIES: Record<UserRole, string> = {
-  analyst: "Triages alerts, opens cases, requests information and submits cases to QA.",
-  qa: "Reads alerts, cases and the evidence behind them.",
-  admin: "Reads alerts, cases and the evidence behind them.",
+  analyst: "Triages alerts, writes SARs, investigates cases and submits them to QA.",
+  qa: "Reads alerts, SARs, cases and the evidence behind them.",
+  admin: "Records referrals, assigns SARs and reads alerts and cases.",
 };
 
 export const canTriage = (role: UserRole) => role === "analyst";

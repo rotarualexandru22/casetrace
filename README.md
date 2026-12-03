@@ -2,7 +2,7 @@
 
 An AML transaction-monitoring rules engine with a case investigation workbench, built on synthetic data.
 
-Rules scan transactions and raise alerts that explain why they fired. Analysts turn alerts into cases, investigate, send RFIs, draft SAR narratives and pass them to QA review. Every action is audited.
+Rules scan transactions and raise alerts that explain why they fired. Analysts raise internal suspicious activity reports (SARs), investigate them as cases, send requests for information and pass cases to QA review. Every action is audited.
 
 > Work in progress.
 
@@ -87,6 +87,7 @@ Run from the project root.
 | `npm run db:migrate` | Apply pending migrations |
 | `npm run db:seed` | Replace all data with the synthetic dataset (local databases only) |
 | `npm run db:reset` | Drop everything, migrate and seed in one step (local databases only) |
+| `npm run db:referrals` | Add the missing demo referrals to the SAR queue; changes no existing data |
 | `npm run rules:run` | Run every enabled rule over the 12 months up to the latest transaction |
 
 ## API
@@ -112,9 +113,18 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `POST /api/alerts/:id/assign` | Analyst | Take ownership of an unreviewed alert; `409` if already taken |
 | `POST /api/alerts/:id/release` | Analyst, owner | Return an alert to the queue |
 | `POST /api/alerts/:id/close` | Analyst, owner | Close as a false positive with a reason category and a note |
-| `GET /api/cases` | Signed in | Paginated cases with days open and SLA breach; filters `status`, `priority`, `assignee` (`me`), `customerId`, `breached` |
-| `POST /api/cases` | Analyst | Open a case from `alertIds` the analyst owns, all for one customer |
+| `GET /api/sars` | Signed in | Paginated SARs; `view` (`queue`, `todo`, `mine`, `all`), `status`, `source` |
+| `GET /api/sars/:id` | Signed in | One SAR with its sections and alerts; a draft is visible to its author only |
+| `POST /api/sars` | Analyst, admin | Start a draft about a customer; analysts may link their `alertIds`, admins give a referral `source` |
+| `PUT /api/sars/:id`, `POST /api/sars/:id/discard` | Author | Save or discard a draft; a save names the `version` it was edited from |
+| `POST /api/sars/:id/alerts/:alertId/remove` | Author | Take an alert out of a draft |
+| `POST /api/sars/:id/submit` | Author | File the `version` shown, and take it (`destination: me`) or queue it |
+| `POST /api/sars/take-next`, `/:id/take` | Analyst | Take the next or a chosen SAR from the queue |
+| `POST /api/sars/:id/assign` | Admin | Give an unopened SAR to an analyst |
+| `POST /api/sars/:id/open-case` | Analyst, assignee | Open a case from the SAR, or add it to the customer's open case |
+| `GET /api/cases` | Signed in | Paginated cases with days open and SLA breach; filters `status`, `priority`, `assignee` (`me`), `active`, `customerId`, `breached` |
 | `GET /api/cases/:id` | Signed in | One case with customer, alerts, notes and RFIs |
+| `GET /api/cases/:id/sars` | Signed in | The SARs the case investigates |
 | `GET /api/cases/:id/transactions` | Signed in | The customer's transactions, marking those the case's alerts flagged; filter `flagged` |
 | `POST /api/cases/:id/alerts`, `/start`, `/priority`, `/notes`, `/submit` | Analyst, owner | Add alerts, start, change priority with a reason, add a note, submit to QA |
 | `POST /api/cases/:id/rfis` | Analyst, owner | Record a request for information as sent |
@@ -122,35 +132,53 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `POST /api/cases/:id/rfis/:rfiId/reminders`, `/response`, `/decision` | Analyst, owner | Record a due reminder, a reply, or the outcome |
 | `POST /api/cases/:id/rfis/:rfiId/simulate-reply`, `/fast-forward` | Analyst, owner | Demo controls |
 
-Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts, alert triage, every case and RFI change and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
+Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts, alert triage, every SAR, case and RFI change and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
 
 ## Web app
 
 - **Alert queue:** filter by review state, rule, score, activity period and owner; sort and paginate. The view lives in the address bar, so it survives a reload and can be shared.
 - **Evidence panel:** the finding, each rule test with the observed value beside the threshold stored on the alert, the supporting transactions and the customer profile. Partial evidence is labelled as such.
-- **Triage:** analysts assign, release and close alerts as false positives, or move them into a case. QA reviewers and admins read only.
-- **Case workbench:** a case list with SLA and RFI indicators; a case page with the alerts and their evidence, RFIs, notes, the transaction timeline with flagged payments highlighted and the customer profile.
+- **My work:** an analyst's open cases by due date, SARs waiting to be opened or finished, and the next SAR from the queue.
+- **Triage:** analysts assign, release and close alerts as false positives, write a SAR from them or add them to their open case.
+- **SARs:** a queue and lists, a draft editor prefilled from customer and alert data, and referrals recorded and assigned by admins.
+- **Case workbench:** a case list with SLA and RFI indicators; a case page with the SARs, the alerts and their evidence, RFIs, notes, the transaction timeline with flagged payments highlighted and the customer profile.
 - **Keyboard:** arrow keys or `j` / `k` move, `Enter` opens, `Esc` closes, `a` assigns, `x` closes as false positive, `?` lists the shortcuts. Single-letter keys can be switched off.
 - **Themes:** light and dark, following the system until chosen.
 - **Sessions:** an expired access token is renewed once and the request replayed. Pages are guarded in the browser, because the auth cookies are scoped to `/api`; the API enforces every permission.
 
 Money is formatted from the decimal strings with integer arithmetic, never through floating point. All times are shown in UTC.
 
+## SARs
+
+A SAR here is an internal report that starts an investigation. Nothing is filed with any authority.
+
+```
+draft ──► queued ──► assigned ──► opened (case)
+   └──────────────────► assigned
+```
+
+- **Content:** summary, who, where and why suspicious are required; what, when and how are optional. A filed SAR cannot be changed.
+- **Drafts:** adding alerts extends the draft without replacing the author's text. A save or filing based on an older copy is rejected (`stale_draft`), and an alert that has since been closed or moved can be removed.
+- **Sources:** analysts write their own, from alerts or about a customer. Admins record referrals from branch staff, customer service or another team, and a set of invented referrals seeds the demo.
+- **Queue:** taken by priority, then age. Two analysts asking for the next SAR receive different ones.
+- **Priority:** the highest linked alert score; without alerts the author chooses.
+- **Open cases:** a new SAR for a customer with an open case goes to that case's owner and joins it.
+
 ## Cases and requests for information
 
-An analyst opens a case from alerts they own; a customer has at most one open case. The workflow is enforced by the API:
+An analyst opens a case from a SAR assigned to them; a customer has at most one open case. The workflow is enforced by the API:
 
 ```
 open ──► in_progress ⇄ pending_rfi
              └──────► pending_qa
 ```
 
-- **Priority and SLA:** the highest alert score sets the priority (80+ high, 50 to 79 medium, below 50 low) and the due date (10, 20 or 30 days from opening). The owner can change the priority with a reason.
+- **Priority and SLA:** the case takes the SAR's priority (from alert scores: 80+ high, 50 to 79 medium, below 50 low), which sets the due date (10, 20 or 30 days from opening). The owner can change the priority with a reason.
 - **RFI timetable:** first reminder on day 5, final reminder on day 8, decision on day 10. A reply is assessed as satisfactory or insufficient; "no response" is possible only after both reminders and the due date. The current step is derived from stored dates, so no scheduler is needed.
 - **Demo controls:** no emails are sent and no customer exists. "Simulate customer reply" records a prepared answer, labelled as simulated; "Fast-forward" moves one RFI to its next step. Both are audited.
 - **Concurrency:** every change locks the case row, and database constraints allow one open case per customer and one open RFI per case.
 
-All service levels and timings are invented demo values, not regulatory deadlines. QA review and closing a case are not built yet.
+All service levels and timings are invented demo values, not regulatory deadlines. The structured investigation, QA review and closing a case are not built yet.
 
 ## Rules engine
 

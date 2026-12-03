@@ -1,9 +1,9 @@
 "use client";
 
-import { loginRequestSchema, USER_ROLES } from "@casetrace/shared";
+import { loginRequestSchema, USER_ROLES, type UserRole } from "@casetrace/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ServerNotice } from "@/components/layout/ServerNotice";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -13,7 +13,7 @@ import { useSlow } from "@/hooks/use-slow";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/api-client";
 import { ROLE_LABELS, ROLE_SUMMARIES } from "@/lib/roles";
-import { safeReturnPath } from "@/lib/safe-path";
+import { ANALYST_HOME_PATH, HOME_PATH, safeReturnPath } from "@/lib/safe-path";
 
 type FieldErrors = { email?: string; password?: string };
 
@@ -26,7 +26,13 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const destination = safeReturnPath(params.get("next"));
+  const next = params.get("next");
+  // Without a return path, analysts start at their backlog and other roles at the alert queue.
+  const destinationFor = useCallback(
+    (role: UserRole) =>
+      next ? safeReturnPath(next) : role === "analyst" ? ANALYST_HOME_PATH : HOME_PATH,
+    [next],
+  );
 
   // A visitor who is still signed in goes straight on; this also wakes a sleeping server early.
   const existing = useQuery({
@@ -36,15 +42,15 @@ export function LoginForm() {
     retry: false,
   });
   useEffect(() => {
-    if (existing.data) router.replace(destination);
-  }, [existing.data, destination, router]);
+    if (existing.data) router.replace(destinationFor(existing.data.role));
+  }, [existing.data, destinationFor, router]);
 
   const login = useMutation({
     mutationFn: api.login,
     onSuccess: ({ user }) => {
       client.clear();
       client.setQueryData(SESSION_KEY, user);
-      router.replace(destination);
+      router.replace(destinationFor(user.role));
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 401) setPassword("");

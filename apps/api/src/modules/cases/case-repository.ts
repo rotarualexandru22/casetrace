@@ -58,6 +58,7 @@ function where(filters: CaseFilters, userId: number, now: Date): SQL {
     filters.priority ? sql`c.priority = ${filters.priority}::case_priority` : undefined,
     filters.customerId ? sql`c.customer_id = ${filters.customerId}` : undefined,
     filters.assignee === "me" ? sql`c.assignee_id = ${userId}` : undefined,
+    filters.active ? sql`${isOpen} AND c.status <> 'pending_qa'` : undefined,
     filters.breached ? sql`${isOpen} AND c.sla_due_at < ${now}::timestamptz` : undefined,
   ].filter((condition) => condition !== undefined);
   return conditions.length ? sql`WHERE ${sql.join(conditions, sql` AND `)}` : sql``;
@@ -91,7 +92,7 @@ export function selectCaseAgeing(
       JOIN customers cu ON cu.id = c.customer_id
       JOIN users u ON u.id = c.assignee_id
       JOIN LATERAL (
-        SELECT COUNT(*) AS alert_count, MAX(a.score) AS highest_score
+        SELECT COUNT(*) AS alert_count, COALESCE(MAX(a.score), 0) AS highest_score
         FROM case_alerts ca
         JOIN alerts a ON a.id = ca.alert_id
         WHERE ca.case_id = c.id

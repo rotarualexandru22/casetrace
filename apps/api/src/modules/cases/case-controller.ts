@@ -4,18 +4,17 @@ import {
   caseNoteRequestSchema,
   caseTransactionQuerySchema,
   changePriorityRequestSchema,
-  createCaseRequestSchema,
   submitCaseRequestSchema,
 } from "@casetrace/shared";
 import type { RequestHandler } from "express";
 import { currentUser } from "../../middleware/require-role.js";
 import type { AppContext } from "../../types/app-context.js";
 import { parseIdParam } from "../../utils/params.js";
+import { getCaseSars } from "../sars/sar-service.js";
 import {
   addAlerts,
   addNote,
   changePriority,
-  createCase,
   startCase,
   submitToQa,
 } from "./case-lifecycle-service.js";
@@ -38,9 +37,10 @@ export function createCaseController(ctx: AppContext) {
     res.json(await getCaseTransactions(ctx, caseId, query));
   };
 
-  const create: RequestHandler = async (req, res) => {
-    const request = createCaseRequestSchema.parse(req.body);
-    res.status(201).json(await createCase(ctx, currentUser(res).id, request));
+  const sars: RequestHandler = async (req, res) => {
+    const caseId = parseIdParam(req.params.caseId);
+    await getCaseDetail(ctx, caseId);
+    res.json(await getCaseSars(ctx, caseId));
   };
 
   const addCaseAlerts: RequestHandler = async (req, res) => {
@@ -71,5 +71,5 @@ export function createCaseController(ctx: AppContext) {
     res.json(await submitToQa(ctx, caseId, currentUser(res).id, request));
   };
 
-  return { list, detail, transactions, create, addCaseAlerts, start, priority, note, submit };
+  return { list, detail, transactions, sars, addCaseAlerts, start, priority, note, submit };
 }

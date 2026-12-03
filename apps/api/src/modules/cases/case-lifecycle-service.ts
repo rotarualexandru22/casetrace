@@ -1,62 +1,20 @@
 import type {
-  CaseDetail,
+  AddCaseAlertsRequest,
   CaseNoteRequest,
   ChangePriorityRequest,
-  CreateCaseRequest,
   SubmitCaseRequest,
 } from "@casetrace/shared";
 import type { DbOrTx } from "../../db/client.js";
 import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
-import { lockAlerts, updateAlert } from "../alerts/alert-repository.js";
+import { claimAlerts, escalateAlerts } from "../alerts/alert-escalation.js";
 import { recordAudit } from "../audit/audit-service.js";
 import { changeCase, moveCase } from "./case-change.js";
 import { higherPriority, priorityForScore, slaDueAt } from "./case-policy.js";
-import {
-  findOpenCase,
-  insertCase,
-  insertNote,
-  linkAlerts,
-  lockCustomer,
-  updateCase,
-} from "./case-repository.js";
-import { getCaseDetail } from "./case-service.js";
+import { insertNote, linkAlerts, updateCase } from "./case-repository.js";
 import { WORKABLE_STATUSES } from "./case-workflow.js";
 
 const conflict = (code: string, message: string) => new HttpError(409, code, message);
-
-// Locks the alerts and checks that the analyst owns all of them and that they share a customer.
-async function claimAlerts(tx: DbOrTx, alertIds: number[], userId: number) {
-  const found = await lockAlerts(tx, alertIds);
-  const [first] = found;
-  if (!first || found.length !== alertIds.length) throw HttpError.notFound("Alert not found.");
-  if (found.some((a) => a.status !== "in_review" || a.assigneeId !== userId)) {
-    throw conflict("not_alert_owner", "Every alert must be assigned to you and still in review.");
-  }
-  if (found.some((a) => a.customerId !== first.customerId)) {
-    throw conflict("mixed_customers", "All alerts in a case must belong to the same customer.");
-  }
-  return {
-    customerId: first.customerId,
-    highestScore: Math.max(...found.map((a) => a.score)),
-  };
-}
-
-// Links claimed alerts to the case, marks them escalated and audits each one.
-async function escalate(tx: DbOrTx, caseId: number, alertIds: number[], userId: number) {
-  await linkAlerts(tx, caseId, alertIds);
-  for (const alertId of alertIds) {
-    await updateAlert(tx, alertId, { status: "escalated" });
-    await recordAudit(tx, {
-      actorId: userId,
-      action: "alert.escalated",
-      entityType: "alert",
-      entityId: alertId,
-      before: { status: "in_review" },
-      after: { status: "escalated", caseId },
-    });
-  }
-}
 
 // Writes a note together with its audit entry.
 async function saveNote(
@@ -73,48 +31,12 @@ async function saveNote(
   });
 }
 
-// Opens a case from the analyst's own alerts; priority and due date follow the highest score.
-export async function createCase(
-  ctx: AppContext,
-  userId: number,
-  { alertIds }: CreateCaseRequest,
-): Promise<CaseDetail> {
-  const caseId = await ctx.db.transaction(async (tx) => {
-    const claimed = await claimAlerts(tx, alertIds, userId);
-    await lockCustomer(tx, claimed.customerId);
-    const existing = await findOpenCase(tx, claimed.customerId);
-    if (existing) {
-      throw conflict("case_exists", `This customer already has an open case (#${existing.id}).`);
-    }
-    const openedAt = new Date();
-    const priority = priorityForScore(claimed.highestScore);
-    const values = {
-      customerId: claimed.customerId,
-      assigneeId: userId,
-      priority,
-      openedAt,
-      slaDueAt: slaDueAt(openedAt, priority),
-    };
-    const id = await insertCase(tx, values);
-    await recordAudit(tx, {
-      actorId: userId,
-      action: "case.created",
-      entityType: "case",
-      entityId: id,
-      after: { ...values, status: "open", alertIds },
-    });
-    await escalate(tx, id, alertIds, userId);
-    return id;
-  });
-  return getCaseDetail(ctx, caseId);
-}
-
 // Adds further alerts of the same customer; a stronger alert raises the priority, never lowers it.
 export function addAlerts(
   ctx: AppContext,
   caseId: number,
   userId: number,
-  { alertIds }: CreateCaseRequest,
+  { alertIds }: AddCaseAlertsRequest,
 ) {
   return changeCase(ctx, { caseId, userId, allowed: WORKABLE_STATUSES }, async (tx, current) => {
     const claimed = await claimAlerts(tx, alertIds, userId);
@@ -133,7 +55,8 @@ export function addAlerts(
       before: { priority: current.priority, slaDueAt: current.slaDueAt },
       after: { priority, slaDueAt: due, alertIds },
     });
-    await escalate(tx, caseId, alertIds, userId);
+    await linkAlerts(tx, caseId, alertIds);
+    await escalateAlerts(tx, alertIds, userId, { caseId });
   });
 }
 

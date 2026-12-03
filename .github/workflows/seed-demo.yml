@@ -35,7 +35,7 @@ jobs:
       - run: npm ci
 
       - name: Apply migrations and seed
-        run: npm run db:migrate && npm run db:seed
+        run: npm run build:shared && npm run db:migrate && npm run db:seed
         env:
           DATABASE_URL: ${{ secrets.NEON_DIRECT_DATABASE_URL }}
           DEMO_USER_PASSWORD: ${{ secrets.DEMO_USER_PASSWORD }}
