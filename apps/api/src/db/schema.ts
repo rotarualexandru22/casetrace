@@ -75,6 +75,19 @@ export const caseStatus = pgEnum("case_status", [
 ]);
 export const casePriority = pgEnum("case_priority", ["low", "medium", "high"]);
 export const rfiOutcome = pgEnum("rfi_outcome", ["satisfactory", "insufficient", "no_response"]);
+export const sarSource = pgEnum("sar_source", [
+  "analyst",
+  "branch_staff",
+  "customer_service",
+  "other_team",
+]);
+export const sarStatus = pgEnum("sar_status", [
+  "draft",
+  "queued",
+  "assigned",
+  "opened",
+  "discarded",
+]);
 
 // Auto-increment primary key shared by every table.
 const id = () => bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity();
@@ -457,5 +470,73 @@ export const rfis = pgTable(
       "rfis_outcome_matches_response",
       sql`${t.outcome} IS NULL OR (${t.outcome} = 'no_response') = (${t.response} IS NULL)`,
     ),
+  ],
+);
+
+// An internal suspicious activity report: filed once, then investigated as a case.
+export const sars = pgTable(
+  "sars",
+  {
+    id: id(),
+    customerId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => customers.id),
+    source: sarSource().notNull(),
+    status: sarStatus().notNull().default("draft"),
+    priority: casePriority().notNull().default("medium"),
+    summary: text().notNull().default(""),
+    who: text().notNull().default(""),
+    locations: text().notNull().default(""),
+    reason: text().notNull().default(""),
+    activity: text().notNull().default(""),
+    timing: text().notNull().default(""),
+    method: text().notNull().default(""),
+    // Empty only for loaded demo referrals, which no staff member typed.
+    authorId: bigint({ mode: "number" }).references(() => users.id),
+    assigneeId: bigint({ mode: "number" }).references(() => users.id),
+    caseId: bigint({ mode: "number" }).references(() => cases.id),
+    // Identifies a loaded demo referral, so loading again adds nothing.
+    referralKey: text(),
+    submittedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("sars_referral_key").on(t.referralKey),
+    index("sars_status_priority_idx").on(t.status, t.priority, t.submittedAt),
+    index("sars_customer_id_idx").on(t.customerId),
+    index("sars_assignee_id_idx").on(t.assigneeId),
+    index("sars_author_id_idx").on(t.authorId),
+    index("sars_case_id_idx").on(t.caseId),
+    check(
+      "sars_author_unless_loaded",
+      sql`${t.authorId} IS NOT NULL OR ${t.referralKey} IS NOT NULL`,
+    ),
+    check(
+      "sars_submitted_complete",
+      sql`${t.status} IN ('draft', 'discarded') OR (${t.submittedAt} IS NOT NULL AND ${t.summary} <> '' AND ${t.who} <> '' AND ${t.locations} <> '' AND ${t.reason} <> '')`,
+    ),
+    check(
+      "sars_assignee_matches_status",
+      sql`(${t.status} IN ('assigned', 'opened')) = (${t.assigneeId} IS NOT NULL)`,
+    ),
+    check("sars_case_matches_status", sql`(${t.status} = 'opened') = (${t.caseId} IS NOT NULL)`),
+  ],
+);
+
+// The alerts a SAR was raised from.
+export const sarAlerts = pgTable(
+  "sar_alerts",
+  {
+    sarId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => sars.id),
+    alertId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => alerts.id),
+  },
+  (t) => [
+    primaryKey({ name: "sar_alerts_pkey", columns: [t.sarId, t.alertId] }),
+    index("sar_alerts_alert_id_idx").on(t.alertId),
   ],
 );

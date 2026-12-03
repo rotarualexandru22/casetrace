@@ -54,8 +54,7 @@ const alertIdsSchema = z
   .max(MAX_ALERTS_PER_REQUEST)
   .refine((ids) => new Set(ids).size === ids.length, "Each alert can be listed once.");
 
-export const createCaseRequestSchema = z.object({ alertIds: alertIdsSchema });
-export const addCaseAlertsRequestSchema = createCaseRequestSchema;
+export const addCaseAlertsRequestSchema = z.object({ alertIds: alertIdsSchema });
 export const changePriorityRequestSchema = z.object({
   priority: casePrioritySchema,
   reason: explanationSchema,
@@ -71,7 +70,7 @@ export const rfiDecisionRequestSchema = z.object({
   comment: explanationSchema,
 });
 
-export type CreateCaseRequest = z.infer<typeof createCaseRequestSchema>;
+export type AddCaseAlertsRequest = z.infer<typeof addCaseAlertsRequestSchema>;
 export type ChangePriorityRequest = z.infer<typeof changePriorityRequestSchema>;
 export type CaseNoteRequest = z.infer<typeof caseNoteRequestSchema>;
 export type SubmitCaseRequest = z.infer<typeof submitCaseRequestSchema>;
@@ -85,6 +84,8 @@ export const caseListQuerySchema = paginationQuerySchema.extend({
   status: caseStatusSchema.optional(),
   priority: casePrioritySchema.optional(),
   assignee: z.enum(["me"]).optional(),
+  // Only cases still being investigated, so not waiting for QA and not closed.
+  active: z.enum(["true"]).optional(),
   customerId: z.coerce.number().int().positive().optional(),
   // Only open cases past their SLA due date.
   breached: z.enum(["true"]).optional(),

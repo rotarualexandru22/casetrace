@@ -5,7 +5,7 @@ import type { AppContext } from "../../types/app-context.js";
 import { createRfiRouter } from "../rfis/rfi-routes.js";
 import { createCaseController } from "./case-controller.js";
 
-// /api/cases: every signed-in role reads cases; only analysts open and work them.
+// /api/cases: every signed-in role reads cases; only their analyst works them. Cases open from a SAR.
 export function createCaseRouter(ctx: AppContext): Router {
   const controller = createCaseController(ctx);
   const router = Router();
@@ -13,9 +13,9 @@ export function createCaseRouter(ctx: AppContext): Router {
   router.use(authenticate(ctx));
 
   router.get("/", controller.list);
-  router.post("/", analyst, controller.create);
   router.get("/:caseId", controller.detail);
   router.get("/:caseId/transactions", controller.transactions);
+  router.get("/:caseId/sars", controller.sars);
   router.post("/:caseId/alerts", analyst, controller.addCaseAlerts);
   router.post("/:caseId/start", analyst, controller.start);
   router.post("/:caseId/priority", analyst, controller.priority);

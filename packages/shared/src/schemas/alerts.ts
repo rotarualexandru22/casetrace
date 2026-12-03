@@ -161,6 +161,8 @@ export const alertDetailSchema = alertSummarySchema.extend({
   transactions: z.array(transactionSchema),
   // The case this alert belongs to, once escalated.
   caseId: z.number().int().nullable(),
+  // The SAR that escalated this alert.
+  sarId: z.number().int().nullable(),
   // The customer's open case, which further alerts join.
   customerCase: z
     .object({ id: z.number().int(), assigneeId: z.number().int(), acceptsAlerts: z.boolean() })

@@ -9,6 +9,7 @@ import { createCaseRouter } from "./modules/cases/case-routes.js";
 import { createCustomerRouter } from "./modules/customers/customer-routes.js";
 import { healthRouter } from "./modules/health/health-routes.js";
 import { createRuleRouter } from "./modules/rules/rule-routes.js";
+import { createSarRouter } from "./modules/sars/sar-routes.js";
 import { createUserRouter } from "./modules/users/user-routes.js";
 import type { AppContext } from "./types/app-context.js";
 
@@ -32,6 +33,7 @@ export function createApp(ctx: AppContext): Express {
   app.use("/api/rules", createRuleRouter(ctx));
   app.use("/api/alerts", createAlertRouter(ctx));
   app.use("/api/cases", createCaseRouter(ctx));
+  app.use("/api/sars", createSarRouter(ctx));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
