@@ -299,9 +299,11 @@ describe("/api/cases", () => {
 
   it("reviews later activity when nothing was booked since the RFI", async () => {
     const { base } = await sentRfi();
+    // Moving the send date back must not turn the case's older alerts into new ones.
+    expect((await analyst.post(`${base}/fast-forward`)).status).toBe(200);
     const res = await qa.get(`${base}/activity`);
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ sinceRfi: false, transactionCount: 0 });
+    expect(res.body).toMatchObject({ sinceRfi: false, transactionCount: 0, alertCount: 0 });
     expect(res.body.transactions).toHaveLength(1);
   });
 

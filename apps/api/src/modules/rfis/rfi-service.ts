@@ -31,7 +31,7 @@ import {
 const conflict = (code: string, message: string) => new HttpError(409, code, message);
 
 export function toRfi(row: RfiRow, now: Date): Rfi {
-  const { caseId: _caseId, ...rfi } = row;
+  const { caseId: _caseId, createdAt: _createdAt, ...rfi } = row;
   return {
     ...rfi,
     sentAt: row.sentAt.toISOString(),
@@ -133,7 +133,11 @@ export async function getRfiActivity(
     findCaseCustomer(ctx.db, caseId),
   ]);
   if (!rfi || customerId === undefined) throw HttpError.notFound("RFI not found.");
-  const since = await findActivitySince(ctx.db, customerId, rfi.sentAt);
+  const since = await findActivitySince(
+    ctx.db,
+    { caseId, customerId },
+    { booked: rfi.sentAt, raised: rfi.createdAt },
+  );
   const sinceRfi = since.rows.length > 0;
   // The synthetic data stops at a fixed date, so an empty window falls back to the flagged period.
   const rows = sinceRfi ? since.rows : await findActivityAfterFlags(ctx.db, caseId, customerId);

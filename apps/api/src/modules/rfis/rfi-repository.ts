@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, max } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, max, notInArray } from "drizzle-orm";
 import type { DbOrTx } from "../../db/client.js";
 import {
   accounts,
@@ -15,6 +15,8 @@ const rfiColumns = {
   id: rfis.id,
   caseId: rfis.caseId,
   questions: rfis.questions,
+  // Real creation time; unlike sentAt, the demo fast-forward never moves it.
+  createdAt: rfis.createdAt,
   sentByName: users.name,
   sentAt: rfis.sentAt,
   dueAt: rfis.dueAt,
@@ -69,9 +71,19 @@ function selectCustomerTransactions(db: DbOrTx) {
     .leftJoin(counterparties, eq(counterparties.id, transactions.counterpartyId));
 }
 
-// Counts and newest rows of the customer's activity from a moment onwards.
-export async function findActivitySince(db: DbOrTx, customerId: number, since: Date) {
-  const booked = and(eq(accounts.customerId, customerId), gte(transactions.bookedAt, since));
+// Transactions booked since the RFI's send date, and alerts outside the case raised since it was
+// really created.
+export async function findActivitySince(
+  db: DbOrTx,
+  target: { caseId: number; customerId: number },
+  since: { booked: Date; raised: Date },
+) {
+  const { caseId, customerId } = target;
+  const inCase = db
+    .select({ id: caseAlerts.alertId })
+    .from(caseAlerts)
+    .where(eq(caseAlerts.caseId, caseId));
+  const booked = and(eq(accounts.customerId, customerId), gte(transactions.bookedAt, since.booked));
   const [[transactionTotals], [alertTotals], rows] = await Promise.all([
     db
       .select({ total: count() })
@@ -81,7 +93,13 @@ export async function findActivitySince(db: DbOrTx, customerId: number, since: D
     db
       .select({ total: count() })
       .from(alerts)
-      .where(and(eq(alerts.customerId, customerId), gte(alerts.createdAt, since))),
+      .where(
+        and(
+          eq(alerts.customerId, customerId),
+          gte(alerts.createdAt, since.raised),
+          notInArray(alerts.id, inCase),
+        ),
+      ),
     selectCustomerTransactions(db)
       .where(booked)
       .orderBy(desc(transactions.bookedAt), desc(transactions.id))
