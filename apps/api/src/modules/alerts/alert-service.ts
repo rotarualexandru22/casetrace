@@ -8,12 +8,13 @@ import {
 import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
 import { toPage } from "../../utils/pagination.js";
+import { findCaseIdForAlert, findOpenCase } from "../cases/case-repository.js";
 import { toTransaction } from "../transactions/transaction-service.js";
 import { findAlert, listAlerts, listAlertTransactions, type AlertRow } from "./alert-repository.js";
 
 const evidenceSchema = alertDetailSchema.shape.evidence;
 
-function toSummary(row: AlertRow): AlertSummary {
+export function toSummary(row: AlertRow): AlertSummary {
   return {
     id: row.id,
     score: row.score,
@@ -63,12 +64,18 @@ export async function getAlertPage(
 export async function getAlertDetail(ctx: AppContext, id: number): Promise<AlertDetail> {
   const row = await findAlert(ctx.db, id);
   if (!row) throw HttpError.notFound("Alert not found.");
-  const transactions = await listAlertTransactions(ctx.db, id);
+  const [transactions, caseId, openCase] = await Promise.all([
+    listAlertTransactions(ctx.db, id),
+    findCaseIdForAlert(ctx.db, id),
+    findOpenCase(ctx.db, row.customerId),
+  ]);
   return {
     ...toSummary(row),
     ruleVersion: row.ruleVersion,
     evidence: evidenceSchema.parse(row.evidence),
     transactions: transactions.map(toTransaction),
+    caseId,
+    customerCase: openCase ?? null,
     closure: toClosure(row),
   };
 }

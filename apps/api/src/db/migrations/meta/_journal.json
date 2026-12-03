@@ -36,6 +36,13 @@
       "when": 1796251261637,
       "tag": "0004_alert_closure",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796256537638,
+      "tag": "0005_case_workbench",
+      "breakpoints": true
     }
   ]
 }

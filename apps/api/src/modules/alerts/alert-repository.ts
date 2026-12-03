@@ -1,10 +1,11 @@
 import type { AlertListQuery } from "@casetrace/shared";
-import { and, asc, count, desc, eq, gte, isNull, lt, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../../db/client.js";
 import {
   alerts,
   alertTransactions,
+  caseAlerts,
   counterparties,
   customers,
   rules,
@@ -99,6 +100,30 @@ export async function listAlerts(db: DbOrTx, query: AlertListQuery, userId: numb
 export async function findAlert(db: DbOrTx, id: number) {
   const [row] = await selectAlerts(db).where(eq(alerts.id, id)).limit(1);
   return row;
+}
+
+// The alerts under investigation in a case, highest score first.
+export function listAlertsInCase(db: DbOrTx, caseId: number) {
+  return selectAlerts(db)
+    .innerJoin(caseAlerts, eq(caseAlerts.alertId, alerts.id))
+    .where(eq(caseAlerts.caseId, caseId))
+    .orderBy(desc(alerts.score), asc(alerts.id));
+}
+
+// Locks the given alert rows in id order, so overlapping requests cannot deadlock.
+export function lockAlerts(db: DbOrTx, ids: number[]) {
+  return db
+    .select({
+      id: alerts.id,
+      customerId: alerts.customerId,
+      score: alerts.score,
+      status: alerts.status,
+      assigneeId: alerts.assigneeId,
+    })
+    .from(alerts)
+    .where(inArray(alerts.id, ids))
+    .orderBy(asc(alerts.id))
+    .for("update");
 }
 
 // Locks the alert row until the transaction ends, so two analysts cannot change it at once.

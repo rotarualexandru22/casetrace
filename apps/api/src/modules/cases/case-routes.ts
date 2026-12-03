@@ -1,0 +1,27 @@
+import { Router } from "express";
+import { authenticate } from "../../middleware/authenticate.js";
+import { requireRole } from "../../middleware/require-role.js";
+import type { AppContext } from "../../types/app-context.js";
+import { createRfiRouter } from "../rfis/rfi-routes.js";
+import { createCaseController } from "./case-controller.js";
+
+// /api/cases: every signed-in role reads cases; only analysts open and work them.
+export function createCaseRouter(ctx: AppContext): Router {
+  const controller = createCaseController(ctx);
+  const router = Router();
+  const analyst = requireRole("analyst");
+  router.use(authenticate(ctx));
+
+  router.get("/", controller.list);
+  router.post("/", analyst, controller.create);
+  router.get("/:caseId", controller.detail);
+  router.get("/:caseId/transactions", controller.transactions);
+  router.post("/:caseId/alerts", analyst, controller.addCaseAlerts);
+  router.post("/:caseId/start", analyst, controller.start);
+  router.post("/:caseId/priority", analyst, controller.priority);
+  router.post("/:caseId/notes", analyst, controller.note);
+  router.post("/:caseId/submit", analyst, controller.submit);
+  router.use("/:caseId/rfis", createRfiRouter(ctx));
+
+  return router;
+}
