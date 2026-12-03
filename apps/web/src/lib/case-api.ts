@@ -24,7 +24,6 @@ export const caseApi = {
   detail: (id: number) => apiRequest(`/api/cases/${id}`, caseDetailSchema),
   transactions: (id: number, query: string) =>
     apiRequest(`/api/cases/${id}/transactions?${query}`, timelineSchema),
-  create: (alertIds: number[]) => post("", { alertIds }),
   addAlerts: (id: number, alertIds: number[]) => post(`/${id}/alerts`, { alertIds }),
   start: (id: number) => post(`/${id}/start`),
   changePriority: (id: number, body: ChangePriorityRequest) => post(`/${id}/priority`, body),

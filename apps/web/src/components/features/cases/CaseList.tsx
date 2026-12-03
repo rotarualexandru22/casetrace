@@ -141,7 +141,7 @@ export function CaseList() {
               filtered && <Button onClick={() => update(DEFAULT_CASES)}>Clear filters</Button>
             }
           >
-            {!filtered && "An analyst opens a case from an alert they own, using the alert queue."}
+            {!filtered && "An analyst opens a case from a SAR assigned to them."}
           </EmptyState>
         )}
       </div>

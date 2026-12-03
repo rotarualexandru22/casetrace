@@ -18,6 +18,7 @@ import { CaseAlerts } from "./CaseAlerts";
 import { PriorityBadge, SlaBadge } from "./CaseBadges";
 import { CaseNotes } from "./CaseNotes";
 import { CaseProfile } from "./CaseProfile";
+import { CaseSars } from "./CaseSars";
 import { CaseTimeline } from "./CaseTimeline";
 import { CASE_STATUS_LABELS, caseReference } from "./labels";
 import { useCaseChange } from "./use-case-change";
@@ -87,6 +88,7 @@ export function CaseView({ caseId }: { caseId: number }) {
       >
         <div className="grid xl:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 xl:order-1">
+            <CaseSars caseId={item.id} />
             <CaseAlerts alerts={item.alerts} user={user} />
             <RfiSection item={item} canWork={canWork} save={save} />
             <CaseNotes item={item} canWrite={canWork} save={save} />

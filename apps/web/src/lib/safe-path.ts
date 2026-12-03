@@ -1,4 +1,5 @@
 export const HOME_PATH = "/alerts";
+export const ANALYST_HOME_PATH = "/my-work";
 
 // A placeholder origin: a return path must still belong to it once parsed.
 const APP_ORIGIN = "https://app.invalid";

@@ -47,7 +47,9 @@ export function CaseTable({ rows, now }: { rows: CaseSummary[]; now: number }) {
             <Td className="text-right">{row.daysOpen}</Td>
             <Td className="text-right whitespace-nowrap">
               {row.alertCount}
-              <span className="text-ink-secondary"> · top {row.highestScore}</span>
+              {row.alertCount > 0 && (
+                <span className="text-ink-secondary"> · top {row.highestScore}</span>
+              )}
             </Td>
             <Td className="whitespace-nowrap">{row.assigneeName}</Td>
           </tr>
