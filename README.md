@@ -80,7 +80,7 @@ Run from the project root.
 | `npm run lint` | ESLint in every workspace and in `e2e` |
 | `npm run typecheck` | `tsc --noEmit` in every workspace and in `e2e` |
 | `npm test` | Vitest in every workspace; API tests create and drop a temporary `<database>_test` database, so the local PostgreSQL must be running |
-| `npm run test:e2e` | Playwright tests; needs `npm run build` first, a seeded database with alerts and, once, `npx playwright install chromium` |
+| `npm run test:e2e` | Playwright tests; needs `npm run build` first, a freshly seeded database with alerts and, once, `npx playwright install chromium` |
 | `npm run format` / `format:check` | Prettier write / check |
 | `npm run db:up` / `db:down` | Start / stop the local PostgreSQL container |
 | `npm run db:generate` | Generate a new SQL migration after changing `apps/api/src/db/schema.ts` |
@@ -112,7 +112,6 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `POST /api/alerts/:id/assign` | Analyst | Take ownership of an unreviewed alert; `409` if already taken |
 | `POST /api/alerts/:id/release` | Analyst, owner | Return an alert to the queue |
 | `POST /api/alerts/:id/close` | Analyst, owner | Close as a false positive with a reason category and a note |
-
 | `GET /api/cases` | Signed in | Paginated cases with days open and SLA breach; filters `status`, `priority`, `assignee` (`me`), `customerId`, `breached` |
 | `POST /api/cases` | Analyst | Open a case from `alertIds` the analyst owns, all for one customer |
 | `GET /api/cases/:id` | Signed in | One case with customer, alerts, notes and RFIs |
