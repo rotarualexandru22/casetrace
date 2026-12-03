@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
 
+# Shares the deploy queue: start it only when no deploy is waiting, or the waiting one is dropped.
 concurrency:
   group: deploy-production
   cancel-in-progress: false

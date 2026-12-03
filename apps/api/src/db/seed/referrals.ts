@@ -2,11 +2,13 @@ import type { CasePriority, SarSource, Typology } from "@casetrace/shared";
 import { and, asc, eq, inArray, notExists, notInArray } from "drizzle-orm";
 import { DAY_MS } from "../../modules/cases/case-policy.js";
 import { recordAudit } from "../../modules/audit/audit-service.js";
+import { lockCustomer } from "../../modules/cases/case-repository.js";
 import { getCustomerDetail } from "../../modules/customers/customer-service.js";
 import { prefillSections } from "../../modules/sars/sar-prefill.js";
 import { listRecentTransactions } from "../../modules/transactions/transaction-repository.js";
 import { toTransaction } from "../../modules/transactions/transaction-service.js";
 import type { AppContext } from "../../types/app-context.js";
+import type { DbOrTx } from "../client.js";
 import { cases, customers, sars, syntheticLabels } from "../schema.js";
 
 type Database = Pick<AppContext, "db">;
@@ -89,6 +91,13 @@ export const DEMO_REFERRALS: Referral[] = [
   },
 ];
 
+// Whether the customer gained a SAR or a case since being picked.
+async function isTaken(tx: DbOrTx, customerId: number): Promise<boolean> {
+  const [sar] = await tx.select().from(sars).where(eq(sars.customerId, customerId)).limit(1);
+  const [open] = await tx.select().from(cases).where(eq(cases.customerId, customerId)).limit(1);
+  return Boolean(sar ?? open);
+}
+
 // A customer of the wanted kind with no SAR and no case yet, lowest id first.
 async function pickCustomer(ctx: Database, typology: Typology | null) {
   const labelled = ctx.db
@@ -130,6 +139,9 @@ export async function loadReferrals(ctx: Database, referrals = DEMO_REFERRALS): 
     const recent = await listRecentTransactions(ctx.db, customerId, 100);
     const { who, locations } = prefillSections(profile, recent.map(toTransaction), []);
     await ctx.db.transaction(async (tx) => {
+      // The live demo may be in use, so the customer is checked again under its lock.
+      await lockCustomer(tx, customerId);
+      if (await isTaken(tx, customerId)) return;
       const submittedAt = new Date(Date.now() - referral.daysAgo * DAY_MS);
       const [row] = await tx
         .insert(sars)
