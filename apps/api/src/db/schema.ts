@@ -14,6 +14,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -63,6 +64,17 @@ export const alertCloseReason = pgEnum("alert_close_reason", [
   "data_error",
   "other",
 ]);
+
+export const caseStatus = pgEnum("case_status", [
+  "open",
+  "in_progress",
+  "pending_rfi",
+  "pending_qa",
+  "closed_no_action",
+  "closed_sar",
+]);
+export const casePriority = pgEnum("case_priority", ["low", "medium", "high"]);
+export const rfiOutcome = pgEnum("rfi_outcome", ["satisfactory", "insufficient", "no_response"]);
 
 // Auto-increment primary key shared by every table.
 const id = () => bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity();
@@ -336,5 +348,114 @@ export const alertTransactions = pgTable(
   (t) => [
     primaryKey({ name: "alert_transactions_pkey", columns: [t.alertId, t.transactionId] }),
     index("alert_transactions_transaction_id_idx").on(t.transactionId),
+  ],
+);
+
+// An investigation of one customer, owned by the analyst who opened it.
+export const cases = pgTable(
+  "cases",
+  {
+    id: id(),
+    customerId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => customers.id),
+    status: caseStatus().notNull().default("open"),
+    priority: casePriority().notNull(),
+    assigneeId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    openedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    slaDueAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // A customer has at most one case that is not closed.
+    uniqueIndex("cases_one_open_per_customer")
+      .on(t.customerId)
+      .where(sql`${t.status} NOT IN ('closed_no_action', 'closed_sar')`),
+    index("cases_customer_id_idx").on(t.customerId),
+    index("cases_assignee_id_idx").on(t.assigneeId),
+    index("cases_status_sla_idx").on(t.status, t.slaDueAt),
+    check("cases_sla_after_opening", sql`${t.slaDueAt} > ${t.openedAt}`),
+  ],
+);
+
+// The alerts under investigation; an alert belongs to at most one case.
+export const caseAlerts = pgTable(
+  "case_alerts",
+  {
+    caseId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => cases.id),
+    alertId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => alerts.id),
+  },
+  (t) => [
+    primaryKey({ name: "case_alerts_pkey", columns: [t.caseId, t.alertId] }),
+    unique("case_alerts_alert_id_key").on(t.alertId),
+  ],
+);
+
+export const caseNotes = pgTable(
+  "case_notes",
+  {
+    id: id(),
+    caseId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => cases.id),
+    authorId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    body: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("case_notes_case_id_idx").on(t.caseId)],
+);
+
+// A request for information to the customer. Its stage is derived from these dates, never stored.
+export const rfis = pgTable(
+  "rfis",
+  {
+    id: id(),
+    caseId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => cases.id),
+    sentById: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    questions: text().notNull(),
+    sentAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    dueAt: timestamp({ withTimezone: true }).notNull(),
+    firstReminderAt: timestamp({ withTimezone: true }),
+    finalReminderAt: timestamp({ withTimezone: true }),
+    response: text(),
+    respondedAt: timestamp({ withTimezone: true }),
+    // True when the reply came from the demo control instead of being typed in.
+    responseSimulated: boolean().notNull().default(false),
+    outcome: rfiOutcome(),
+    decisionComment: text(),
+    decidedById: bigint({ mode: "number" }).references(() => users.id),
+    decidedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("rfis_case_id_idx").on(t.caseId),
+    // A case waits on at most one RFI at a time.
+    uniqueIndex("rfis_one_open_per_case")
+      .on(t.caseId)
+      .where(sql`${t.outcome} IS NULL`),
+    check("rfis_due_after_sent", sql`${t.dueAt} > ${t.sentAt}`),
+    check("rfis_response_complete", sql`num_nonnulls(${t.response}, ${t.respondedAt}) IN (0, 2)`),
+    check(
+      "rfis_decision_complete",
+      sql`num_nonnulls(${t.outcome}, ${t.decisionComment}, ${t.decidedById}, ${t.decidedAt}) IN (0, 4)`,
+    ),
+    // "No response" is only possible without a reply; the other outcomes require one.
+    check(
+      "rfis_outcome_matches_response",
+      sql`${t.outcome} IS NULL OR (${t.outcome} = 'no_response') = (${t.response} IS NULL)`,
+    ),
   ],
 );

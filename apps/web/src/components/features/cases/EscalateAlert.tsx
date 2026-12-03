@@ -1,0 +1,136 @@
+"use client";
+
+import { MAX_ALERTS_PER_REQUEST, type AlertDetail, type SessionUser } from "@casetrace/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+import { Spinner } from "@/components/ui/Spinner";
+import { useToast } from "@/components/ui/ToastProvider";
+import { api } from "@/lib/api";
+import { caseApi } from "@/lib/case-api";
+import { alertReference } from "@/lib/format";
+import { caseReference } from "./labels";
+
+// Moves an owned alert into a case, together with any other alerts of the customer the analyst holds.
+export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: SessionUser }) {
+  const router = useRouter();
+  const client = useQueryClient();
+  const notify = useToast();
+  const existing = alert.customerCase;
+  const [choosing, setChoosing] = useState(false);
+  const [excluded, setExcluded] = useState<number[]>([]);
+  const chooser = useRef<HTMLFieldSetElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+  const query = new URLSearchParams({
+    customerId: String(alert.customer.id),
+    status: "in_review",
+    assignee: "me",
+    pageSize: String(MAX_ALERTS_PER_REQUEST),
+  }).toString();
+  const held = useQuery({
+    queryKey: ["alerts", query],
+    queryFn: () => api.alerts(query),
+    enabled: choosing,
+  });
+  const others = (held.data?.data ?? []).filter((row) => row.id !== alert.id);
+
+  // Focus follows the chooser when it opens and returns to its button when it is dismissed.
+  useEffect(() => {
+    if (choosing) {
+      opened.current = true;
+      chooser.current?.focus();
+    } else if (opened.current) trigger.current?.focus();
+  }, [choosing]);
+
+  const escalate = useMutation({
+    mutationFn: (alertIds: number[]) =>
+      existing ? caseApi.addAlerts(existing.id, alertIds) : caseApi.create(alertIds),
+    onSuccess: (detail) => {
+      client.setQueryData(["case", detail.id], detail);
+      const stale = [["cases"], ["alerts"], ["alert"], ["case-transactions"], ["rfi-activity"]];
+      for (const queryKey of stale) void client.invalidateQueries({ queryKey });
+      notify(`${caseReference(detail.id)} ${existing ? "updated" : "opened"}.`);
+      router.push(`/cases/${detail.id}`);
+    },
+    // An alert may have changed elsewhere, so both it and the list of held alerts are reread.
+    onError: (error) => {
+      notify(error.message, "error");
+      chooser.current?.focus();
+      void client.invalidateQueries({ queryKey: ["alert", alert.id] });
+      void client.invalidateQueries({ queryKey: ["alerts"] });
+    },
+  });
+
+  const explain = (text: string) => <p className="w-full text-ink-secondary">{text}</p>;
+  if (existing && existing.assigneeId !== user.id) {
+    return explain(
+      `This customer has an open case, ${caseReference(existing.id)}, owned by another analyst.`,
+    );
+  }
+  if (existing && !existing.acceptsAlerts) {
+    return explain(
+      `This customer's case, ${caseReference(existing.id)}, is with QA and cannot take more alerts.`,
+    );
+  }
+
+  const label = existing ? `Add to ${caseReference(existing.id)}` : "Open a case";
+  if (!choosing) {
+    return (
+      <Button ref={trigger} variant="primary" onClick={() => setChoosing(true)}>
+        {label}
+      </Button>
+    );
+  }
+
+  const chosen = [alert.id, ...others.map((row) => row.id).filter((id) => !excluded.includes(id))];
+
+  return (
+    <fieldset ref={chooser} tabIndex={-1} className="flex w-full flex-col gap-2">
+      <legend className="font-semibold">{label}</legend>
+      {held.isPending && <Spinner label="Looking for your other alerts" />}
+      {held.isError && (
+        <Notice tone="error" action={<Button onClick={() => void held.refetch()}>Retry</Button>}>
+          Your other alerts for this customer could not be loaded.
+        </Notice>
+      )}
+      <label className="flex gap-2">
+        <input type="checkbox" checked disabled />
+        <span>
+          {alertReference(alert.id)} · {alert.rule.name} · score {alert.score}
+        </span>
+      </label>
+      {others.map((row) => (
+        <label key={row.id} className="flex gap-2">
+          <input
+            type="checkbox"
+            checked={!excluded.includes(row.id)}
+            onChange={() =>
+              setExcluded((list) =>
+                list.includes(row.id) ? list.filter((id) => id !== row.id) : [...list, row.id],
+              )
+            }
+          />
+          <span>
+            {alertReference(row.id)} · {row.rule.name} · score {row.score}
+          </span>
+        </label>
+      ))}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="primary"
+          busy={escalate.isPending}
+          disabled={held.isFetching || held.isError}
+          onClick={() => escalate.mutate(chosen.slice(0, MAX_ALERTS_PER_REQUEST))}
+        >
+          Confirm with {chosen.length} alert{chosen.length === 1 ? "" : "s"}
+        </Button>
+        <Button onClick={() => setChoosing(false)} disabled={escalate.isPending}>
+          Cancel
+        </Button>
+      </div>
+    </fieldset>
+  );
+}

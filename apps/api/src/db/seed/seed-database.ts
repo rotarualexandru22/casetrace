@@ -30,7 +30,7 @@ export interface SeedSummary {
 export async function seedDatabase(db: Db, dataset: Dataset): Promise<SeedSummary> {
   await db.transaction(async (tx) => {
     await tx.execute(
-      sql`TRUNCATE alert_transactions, alerts, rule_runs, synthetic_labels, transactions, counterparties, accounts, customers RESTART IDENTITY`,
+      sql`TRUNCATE rfis, case_notes, case_alerts, cases, alert_transactions, alerts, rule_runs, synthetic_labels, transactions, counterparties, accounts, customers RESTART IDENTITY`,
     );
 
     for (const part of chunk(dataset.customers.map((c, i) => ({ id: toId(i), ...c })))) {

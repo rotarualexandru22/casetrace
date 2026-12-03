@@ -32,6 +32,12 @@ export const AlertsIcon = () => (
   </Icon>
 );
 
+export const CasesIcon = () => (
+  <Icon>
+    <path d="M2.5 5h11v8h-11zM6 5V3h4v2" />
+  </Icon>
+);
+
 export const SunIcon = () => (
   <Icon>
     <circle cx="8" cy="8" r="3" />

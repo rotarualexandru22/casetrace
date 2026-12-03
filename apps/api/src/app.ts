@@ -5,6 +5,7 @@ import { pinoHttp } from "pino-http";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { createAlertRouter } from "./modules/alerts/alert-routes.js";
 import { createAuthRouter } from "./modules/auth/auth-routes.js";
+import { createCaseRouter } from "./modules/cases/case-routes.js";
 import { createCustomerRouter } from "./modules/customers/customer-routes.js";
 import { healthRouter } from "./modules/health/health-routes.js";
 import { createRuleRouter } from "./modules/rules/rule-routes.js";
@@ -30,6 +31,7 @@ export function createApp(ctx: AppContext): Express {
   app.use("/api/customers", createCustomerRouter(ctx));
   app.use("/api/rules", createRuleRouter(ctx));
   app.use("/api/alerts", createAlertRouter(ctx));
+  app.use("/api/cases", createCaseRouter(ctx));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
