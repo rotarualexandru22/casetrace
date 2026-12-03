@@ -104,6 +104,7 @@ export function AlertDrawer({
       {alert && !missing && (
         <TriageFooter
           alert={alert}
+          detail={detail}
           user={user}
           triage={triage}
           closing={closing}

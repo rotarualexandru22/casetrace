@@ -45,6 +45,8 @@ function alert(
     ruleVersion: 1,
     evidence: { summary: "Summary", metrics, params, transactionCount: transactions.length },
     transactions,
+    caseId: null,
+    customerCase: null,
     closure: null,
   };
 }
