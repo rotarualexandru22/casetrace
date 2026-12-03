@@ -128,7 +128,13 @@ export function CaseList() {
           </div>
         )}
         {rows.length > 0 && <CaseTable rows={rows} now={cases.dataUpdatedAt} />}
-        {cases.data && rows.length === 0 && (
+        {cases.data && rows.length === 0 && total > 0 && (
+          <EmptyState
+            title="This page is past the end of the list."
+            action={<Button onClick={() => update({ page: 1 })}>Go to the first page</Button>}
+          />
+        )}
+        {cases.data && total === 0 && (
           <EmptyState
             title={filtered ? "No cases match these filters." : "No cases yet."}
             action={

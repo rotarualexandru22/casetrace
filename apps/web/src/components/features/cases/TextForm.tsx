@@ -60,6 +60,7 @@ export function TextForm({
       {choice && (
         <Select
           id={`${id}-choice`}
+          autoFocus={Boolean(onCancel)}
           label={choice.label}
           fieldClassName="max-w-60"
           options={[{ value: "", label: "Choose" }, ...choice.options]}
@@ -70,6 +71,8 @@ export function TextForm({
       )}
       <Textarea
         id={`${id}-text`}
+        // A form opened on demand takes focus; a standing one does not.
+        autoFocus={Boolean(onCancel) && !choice}
         label={label}
         rows={3}
         maxLength={CASE_TEXT_MAX_LENGTH}

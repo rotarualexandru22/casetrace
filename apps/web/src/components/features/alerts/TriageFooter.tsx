@@ -1,5 +1,6 @@
 import type { AlertDetail, AlertSummary, SessionUser } from "@casetrace/shared";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { EscalateAlert } from "@/components/features/cases/EscalateAlert";
 import { caseReference } from "@/components/features/cases/labels";
@@ -33,6 +34,7 @@ export function TriageFooter({
 }) {
   const footer = useRef<HTMLElement>(null);
   const held = useRef(false);
+  const pathname = usePathname();
   const pending = triage.assign.isPending || triage.release.isPending || triage.close.isPending;
   const view = `${alert.status} ${alert.assigneeId} ${closing}`;
 
@@ -56,7 +58,7 @@ export function TriageFooter({
       return (
         <p className="text-ink-secondary">
           Escalated alerts are read-only.{" "}
-          {detail?.caseId && (
+          {detail?.caseId && pathname !== `/cases/${detail.caseId}` && (
             <Link href={`/cases/${detail.caseId}`} className="font-semibold text-ink underline">
               Open {caseReference(detail.caseId)}
             </Link>
