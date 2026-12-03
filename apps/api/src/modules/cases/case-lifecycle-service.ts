@@ -58,6 +58,21 @@ async function escalate(tx: DbOrTx, caseId: number, alertIds: number[], userId: 
   }
 }
 
+// Writes a note together with its audit entry.
+async function saveNote(
+  tx: DbOrTx,
+  note: { caseId: number; authorId: number; body: string },
+): Promise<void> {
+  const noteId = await insertNote(tx, note);
+  await recordAudit(tx, {
+    actorId: note.authorId,
+    action: "case.note_added",
+    entityType: "case",
+    entityId: note.caseId,
+    after: { noteId, body: note.body },
+  });
+}
+
 // Opens a case from the analyst's own alerts; priority and due date follow the highest score.
 export async function createCase(
   ctx: AppContext,
@@ -158,16 +173,9 @@ export function addNote(
   userId: number,
   { body }: CaseNoteRequest,
 ) {
-  return changeCase(ctx, { caseId, userId, allowed: WORKABLE_STATUSES }, async (tx) => {
-    const noteId = await insertNote(tx, { caseId, authorId: userId, body });
-    await recordAudit(tx, {
-      actorId: userId,
-      action: "case.note_added",
-      entityType: "case",
-      entityId: caseId,
-      after: { noteId, body },
-    });
-  });
+  return changeCase(ctx, { caseId, userId, allowed: WORKABLE_STATUSES }, (tx) =>
+    saveNote(tx, { caseId, authorId: userId, body }),
+  );
 }
 
 // Hands the investigation to QA; the analyst's summary is kept as a note.
@@ -178,7 +186,7 @@ export function submitToQa(
   { summary }: SubmitCaseRequest,
 ) {
   return changeCase(ctx, { caseId, userId, allowed: ["in_progress"] }, async (tx, current) => {
-    await insertNote(tx, { caseId, authorId: userId, body: `Submitted to QA: ${summary}` });
+    await saveNote(tx, { caseId, authorId: userId, body: `Submitted to QA: ${summary}` });
     await moveCase(tx, current, "pending_qa", { actorId: userId, action: "case.submitted_to_qa" });
   });
 }

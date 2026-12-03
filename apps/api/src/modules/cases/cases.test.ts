@@ -259,6 +259,7 @@ describe("/api/cases", () => {
       "case.rfi_fast_forwarded",
       "case.rfi_decided",
       "case.rfi_closed",
+      "case.note_added",
       "case.submitted_to_qa",
     ]);
   });
@@ -286,6 +287,75 @@ describe("/api/cases", () => {
     const foreign = first.base.split("/").pop();
     const res = await analyst.post(`/api/cases/${second.caseId}/rfis/${foreign}/fast-forward`);
     expect(res.status).toBe(404);
+  });
+
+  it("refuses every change from an analyst who does not own the case", async () => {
+    const { caseId, base } = await sentRfi();
+    const root = `/api/cases/${caseId}`;
+    const attempts: [string, object][] = [
+      [`${root}/start`, {}],
+      [`${root}/alerts`, { alertIds: [1] }],
+      [`${root}/notes`, { body: text }],
+      [`${root}/submit`, { summary: text }],
+      [`${root}/rfis`, { questions: text }],
+      [`${base}/reminders`, { reminder: "first" }],
+      [`${base}/response`, { response: text }],
+      [`${base}/decision`, { outcome: "insufficient", comment: text }],
+      [`${base}/simulate-reply`, { reply: "evasive" }],
+      [`${base}/fast-forward`, {}],
+    ];
+    for (const [url, body] of attempts) {
+      const res = await other.post(url).send(body);
+      expect(res.body.error.code, url).toBe("not_case_owner");
+    }
+  });
+
+  it("records an insufficient reply", async () => {
+    const { base } = await sentRfi();
+    await analyst.post(`${base}/response`).send({ response: text });
+    const res = await analyst.post(`${base}/decision`).send({
+      outcome: "insufficient",
+      comment: text,
+    });
+    expect(res.body).toMatchObject({ status: "in_progress" });
+    expect(res.body.rfis[0]).toMatchObject({ outcome: "insufficient", responseSimulated: false });
+  });
+
+  it("keeps priority for a weaker alert and takes no alerts once with QA", async () => {
+    const { ids } = await makeAlerts(90, 30, 40);
+    const [strong, weak, late] = ids as [number, number, number];
+    await claim(analyst, strong, weak, late);
+    const created = await analyst.post("/api/cases").send({ alertIds: [strong] });
+    const root = `/api/cases/${created.body.id}`;
+
+    const added = await analyst.post(`${root}/alerts`).send({ alertIds: [weak] });
+    expect(added.body).toMatchObject({ priority: "high", slaDueAt: created.body.slaDueAt });
+    const entries = await t.ctx.db
+      .select({ action: auditLog.action })
+      .from(auditLog)
+      .where(and(eq(auditLog.entityType, "alert"), eq(auditLog.entityId, String(weak))));
+    expect(entries.map((e) => e.action)).toContain("alert.escalated");
+
+    const foreign = await makeAlerts(60);
+    await claim(analyst, ...foreign.ids);
+    const mixed = await analyst.post(`${root}/alerts`).send({ alertIds: foreign.ids });
+    expect(mixed.body.error.code).toBe("mixed_customers");
+
+    const lateAlert = () => analyst.get(`/api/alerts/${late}`);
+    expect((await lateAlert()).body.customerCase).toMatchObject({ acceptsAlerts: true });
+    await analyst.post(`${root}/start`);
+    await analyst.post(`${root}/submit`).send({ summary: text });
+    expect((await lateAlert()).body.customerCase).toMatchObject({ acceptsAlerts: false });
+    const refused = await analyst.post(`${root}/alerts`).send({ alertIds: [late] });
+    expect(refused.body.error.code).toBe("invalid_case_status");
+  });
+
+  it("rejects text the database cannot store", async () => {
+    const { caseId } = await startedCase();
+    const res = await analyst
+      .post(`/api/cases/${caseId}/notes`)
+      .send({ body: `A note with a ${String.fromCharCode(0)} character` });
+    expect(res.status).toBe(400);
   });
 
   it("shows the timeline with the case's flagged transactions marked", async () => {

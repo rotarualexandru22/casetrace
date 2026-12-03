@@ -133,7 +133,7 @@ export async function lockCustomer(db: DbOrTx, customerId: number): Promise<void
 
 export async function findOpenCase(db: DbOrTx, customerId: number) {
   const [row] = await db
-    .select({ id: cases.id, assigneeId: cases.assigneeId })
+    .select({ id: cases.id, assigneeId: cases.assigneeId, status: cases.status })
     .from(cases)
     .where(
       and(

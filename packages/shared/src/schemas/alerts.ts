@@ -162,7 +162,9 @@ export const alertDetailSchema = alertSummarySchema.extend({
   // The case this alert belongs to, once escalated.
   caseId: z.number().int().nullable(),
   // The customer's open case, which further alerts join.
-  customerCase: z.object({ id: z.number().int(), assigneeId: z.number().int() }).nullable(),
+  customerCase: z
+    .object({ id: z.number().int(), assigneeId: z.number().int(), acceptsAlerts: z.boolean() })
+    .nullable(),
   // Set only for alerts closed as false positives.
   closure: z
     .object({

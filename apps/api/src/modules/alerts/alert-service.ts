@@ -9,6 +9,7 @@ import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
 import { toPage } from "../../utils/pagination.js";
 import { findCaseIdForAlert, findOpenCase } from "../cases/case-repository.js";
+import { WORKABLE_STATUSES } from "../cases/case-workflow.js";
 import { toTransaction } from "../transactions/transaction-service.js";
 import { findAlert, listAlerts, listAlertTransactions, type AlertRow } from "./alert-repository.js";
 
@@ -75,7 +76,13 @@ export async function getAlertDetail(ctx: AppContext, id: number): Promise<Alert
     evidence: evidenceSchema.parse(row.evidence),
     transactions: transactions.map(toTransaction),
     caseId,
-    customerCase: openCase ?? null,
+    customerCase: openCase
+      ? {
+          id: openCase.id,
+          assigneeId: openCase.assigneeId,
+          acceptsAlerts: WORKABLE_STATUSES.includes(openCase.status),
+        }
+      : null,
     closure: toClosure(row),
   };
 }

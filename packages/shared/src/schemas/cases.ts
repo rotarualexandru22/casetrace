@@ -44,7 +44,9 @@ const explanationSchema = z
   .string()
   .trim()
   .min(CASE_TEXT_MIN_LENGTH, `Write at least ${CASE_TEXT_MIN_LENGTH} characters.`)
-  .max(CASE_TEXT_MAX_LENGTH, `Write at most ${CASE_TEXT_MAX_LENGTH} characters.`);
+  .max(CASE_TEXT_MAX_LENGTH, `Write at most ${CASE_TEXT_MAX_LENGTH} characters.`)
+  // PostgreSQL text cannot hold a NUL character.
+  .refine((text) => !text.includes("\u0000"), "Remove unsupported characters.");
 
 const alertIdsSchema = z
   .array(z.number().int().positive())
