@@ -17,6 +17,8 @@ const reuseExistingServer = !process.env.CI;
 // End-to-end tests run against the built apps and a seeded database.
 export default defineConfig({
   testDir: ".",
+  // The specs change shared data, so they run one after another.
+  workers: 1,
   forbidOnly: Boolean(process.env.CI),
   use: { baseURL: "http://localhost:3000" },
   projects: [
