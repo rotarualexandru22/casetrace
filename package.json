@@ -13,6 +13,8 @@
   },
   "scripts": {
     "build:shared": "npm run build -w @casetrace/shared",
+    "predev": "npm run db:up && npm run build:shared",
+    "dev": "node dev.mjs",
     "dev:api": "npm run build:shared && npm run dev -w @casetrace/api",
     "dev:web": "npm run build:shared && npm run dev -w @casetrace/web",
     "build": "npm run build --workspaces --if-present",
