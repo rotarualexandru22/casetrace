@@ -9,7 +9,10 @@ import {
   transactions,
   users,
 } from "../../db/schema.js";
-import { transactionColumns } from "../transactions/transaction-repository.js";
+import {
+  transactionColumns,
+  listRecentTransactions,
+} from "../transactions/transaction-repository.js";
 
 const rfiColumns = {
   id: rfis.id,
@@ -119,7 +122,8 @@ export async function findActivityAfterFlags(db: DbOrTx, caseId: number, custome
     .from(caseAlerts)
     .innerJoin(alerts, eq(alerts.id, caseAlerts.alertId))
     .where(eq(caseAlerts.caseId, caseId));
-  if (!period?.end) return [];
+  // Without alerts there is no flagged period: the latest transactions, oldest first.
+  if (!period?.end) return (await listRecentTransactions(db, customerId, REVIEW_ROWS)).reverse();
   return selectCustomerTransactions(db)
     .where(and(eq(accounts.customerId, customerId), gt(transactions.bookedAt, period.end)))
     .orderBy(asc(transactions.bookedAt), asc(transactions.id))

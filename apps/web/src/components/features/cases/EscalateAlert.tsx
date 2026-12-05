@@ -11,19 +11,26 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { api } from "@/lib/api";
 import { caseApi } from "@/lib/case-api";
 import { alertReference } from "@/lib/format";
+import { sarApi } from "@/lib/sar-api";
+import { sarReference } from "@/components/features/sars/labels";
 import { caseReference } from "./labels";
 
-// Moves an owned alert into a case, together with any other alerts of the customer the analyst holds.
+type Target = "sar" | "case";
+
+// Sends an owned alert, with any others of the customer the analyst holds, into a SAR or a case.
 export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: SessionUser }) {
   const router = useRouter();
   const client = useQueryClient();
   const notify = useToast();
   const existing = alert.customerCase;
-  const [choosing, setChoosing] = useState(false);
+  // Alerts join an open case directly only for its owner, while it is still being investigated.
+  const joinable = existing?.assigneeId === user.id && existing.acceptsAlerts ? existing : null;
+  const [choosing, setChoosing] = useState<Target>();
   const [excluded, setExcluded] = useState<number[]>([]);
   const chooser = useRef<HTMLFieldSetElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const opened = useRef(false);
+  const sarTrigger = useRef<HTMLButtonElement>(null);
+  const caseTrigger = useRef<HTMLButtonElement>(null);
+  const opened = useRef<Target>(undefined);
   const query = new URLSearchParams({
     customerId: String(alert.customer.id),
     status: "in_review",
@@ -33,27 +40,45 @@ export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: Sessi
   const held = useQuery({
     queryKey: ["alerts", query],
     queryFn: () => api.alerts(query),
-    enabled: choosing,
+    enabled: choosing !== undefined,
   });
   const others = (held.data?.data ?? []).filter((row) => row.id !== alert.id);
 
   // Focus follows the chooser when it opens and returns to its button when it is dismissed.
   useEffect(() => {
     if (choosing) {
-      opened.current = true;
+      opened.current = choosing;
       chooser.current?.focus();
-    } else if (opened.current) trigger.current?.focus();
+    } else if (opened.current) {
+      (opened.current === "case" ? caseTrigger : sarTrigger).current?.focus();
+    }
   }, [choosing]);
 
   const escalate = useMutation({
-    mutationFn: (alertIds: number[]) =>
-      existing ? caseApi.addAlerts(existing.id, alertIds) : caseApi.create(alertIds),
-    onSuccess: (detail) => {
-      client.setQueryData(["case", detail.id], detail);
-      const stale = [["cases"], ["alerts"], ["alert"], ["case-transactions"], ["rfi-activity"]];
+    mutationFn: async (alertIds: number[]) => {
+      if (choosing === "case") {
+        // The case may have gone to QA while the chooser was open.
+        if (!joinable) throw new Error("This case can no longer take alerts.");
+        const detail = await caseApi.addAlerts(joinable.id, alertIds);
+        client.setQueryData(["case", detail.id], detail);
+        return { path: `/cases/${detail.id}`, message: `${caseReference(detail.id)} updated.` };
+      }
+      const sar = await sarApi.create({ customerId: alert.customer.id, alertIds });
+      client.setQueryData(["sar", sar.id], sar);
+      return { path: `/sars/${sar.id}`, message: `${sarReference(sar.id)} ready to edit.` };
+    },
+    onSuccess: ({ path, message }) => {
+      const stale = [
+        ["sars"],
+        ["cases"],
+        ["alerts"],
+        ["alert"],
+        ["case-transactions"],
+        ["rfi-activity"],
+      ];
       for (const queryKey of stale) void client.invalidateQueries({ queryKey });
-      notify(`${caseReference(detail.id)} ${existing ? "updated" : "opened"}.`);
-      router.push(`/cases/${detail.id}`);
+      notify(message);
+      router.push(path);
     },
     // An alert may have changed elsewhere, so both it and the list of held alerts are reread.
     onError: (error) => {
@@ -64,27 +89,33 @@ export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: Sessi
     },
   });
 
-  const explain = (text: string) => <p className="w-full text-ink-secondary">{text}</p>;
-  if (existing && existing.assigneeId !== user.id) {
-    return explain(
-      `This customer has an open case, ${caseReference(existing.id)}, owned by another analyst.`,
-    );
-  }
-  if (existing && !existing.acceptsAlerts) {
-    return explain(
-      `This customer's case, ${caseReference(existing.id)}, is with QA and cannot take more alerts.`,
-    );
-  }
-
-  const label = existing ? `Add to ${caseReference(existing.id)}` : "Open a case";
+  const caseLabel = joinable ? `Add to ${caseReference(joinable.id)}` : "Add to case";
   if (!choosing) {
     return (
-      <Button ref={trigger} variant="primary" onClick={() => setChoosing(true)}>
-        {label}
-      </Button>
+      <>
+        {joinable && (
+          <Button ref={caseTrigger} variant="primary" onClick={() => setChoosing("case")}>
+            {caseLabel}
+          </Button>
+        )}
+        <Button
+          ref={sarTrigger}
+          variant={joinable ? "secondary" : "primary"}
+          onClick={() => setChoosing("sar")}
+        >
+          Write SAR
+        </Button>
+        {existing && !joinable && (
+          <p className="w-full text-ink-secondary">
+            This customer has an open case, {caseReference(existing.id)}; a new SAR goes to its
+            owner.
+          </p>
+        )}
+      </>
     );
   }
 
+  const label = choosing === "case" ? caseLabel : "Write SAR";
   const chosen = [alert.id, ...others.map((row) => row.id).filter((id) => !excluded.includes(id))];
 
   return (
@@ -127,7 +158,7 @@ export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: Sessi
         >
           Confirm with {chosen.length} alert{chosen.length === 1 ? "" : "s"}
         </Button>
-        <Button onClick={() => setChoosing(false)} disabled={escalate.isPending}>
+        <Button onClick={() => setChoosing(undefined)} disabled={escalate.isPending}>
           Cancel
         </Button>
       </div>

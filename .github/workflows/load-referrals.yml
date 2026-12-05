@@ -1,0 +1,38 @@
+name: Load demo referrals
+
+# Manual only: adds the demo SAR referrals that are missing. Existing data is left alone.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shares the deploy queue: start it only when no deploy is waiting, or the waiting one is dropped.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  referrals:
+    name: Load referrals
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Add the missing referrals
+        run: npm run build:shared && npm run db:referrals
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DIRECT_DATABASE_URL }}
+          ALLOW_REMOTE_SEED: "true"

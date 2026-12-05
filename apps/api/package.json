@@ -15,6 +15,7 @@
     "db:migrate": "tsx --env-file-if-exists=../../.env src/db/commands/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=../../.env src/db/commands/seed.ts",
     "db:reset": "tsx --env-file-if-exists=../../.env src/db/commands/reset.ts",
+    "db:referrals": "tsx --env-file-if-exists=../../.env src/db/commands/referrals.ts",
     "rules:run": "tsx --env-file-if-exists=../../.env src/rules-engine/commands/run.ts"
   },
   "dependencies": {

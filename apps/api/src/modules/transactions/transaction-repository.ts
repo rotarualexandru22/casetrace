@@ -79,3 +79,15 @@ export async function listCustomerTransactions(
   ]);
   return { rows, total: totals?.total ?? 0 };
 }
+
+// A customer's latest transactions, newest first.
+export function listRecentTransactions(db: DbOrTx, customerId: number, limit: number) {
+  return db
+    .select(transactionColumns)
+    .from(transactions)
+    .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+    .leftJoin(counterparties, eq(counterparties.id, transactions.counterpartyId))
+    .where(eq(accounts.customerId, customerId))
+    .orderBy(desc(transactions.bookedAt), desc(transactions.id))
+    .limit(limit);
+}

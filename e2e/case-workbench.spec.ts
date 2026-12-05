@@ -1,29 +1,46 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const password = process.env.DEMO_USER_PASSWORD ?? "";
 
-test("an analyst takes an alert to a case, through an RFI and on to QA", async ({ page }) => {
+async function signIn(page: Page, path: string) {
   expect(password, "DEMO_USER_PASSWORD must be set").not.toBe("");
-
-  await page.goto("/login?next=%2Falerts");
+  await page.goto(path);
   await page.getByLabel("Email").fill("analyst2@example.com");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
 
-  // Take the strongest unreviewed alert and open a case from it.
+test("an analyst takes an alert through a SAR to a case, an RFI and QA", async ({ page }) => {
+  await signIn(page, "/login?next=%2Falerts");
+
+  // Take the strongest unreviewed alert and write a SAR from it.
   await page.locator("[data-alert-row]").first().focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Assign to me" }).last().click();
   // Cancelling the alert chooser gives focus back to the button that opened it.
-  const openCase = page.getByRole("button", { name: "Open a case" });
-  await openCase.click();
+  const writeSar = page.getByRole("button", { name: "Write SAR" });
+  await writeSar.click();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(openCase).toBeFocused();
-  await openCase.click();
-  await expect(page.getByRole("group", { name: "Open a case" })).toBeFocused();
+  await expect(writeSar).toBeFocused();
+  await writeSar.click();
+  await expect(page.getByRole("group", { name: "Write SAR" })).toBeFocused();
   await page.getByRole("button", { name: /^Confirm with/ }).click();
+  await expect(page).toHaveURL(/\/sars\/\d+$/);
+
+  // The required sections block filing until the author has written them.
+  await page.getByRole("button", { name: "File and take it" }).click();
+  const summary = page.getByLabel("Summary (required)");
+  await expect(summary).toBeFocused();
+  await summary.fill("Repeated payments that do not fit the declared activity.");
+  await page
+    .getByLabel("Why suspicious (required)")
+    .fill("The pattern matches the linked alerts and has no visible purpose.");
+  await page.getByRole("button", { name: "File and take it" }).click();
+
+  await page.getByRole("button", { name: "Open case" }).click();
   await expect(page).toHaveURL(/\/cases\/\d+$/);
   await expect(page.getByRole("heading", { level: 1, name: /^CS-\d+/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "SARs (1)" })).toBeVisible();
 
   await page.getByRole("button", { name: "Start investigation" }).click();
   // The button disappears; keyboard focus must not fall back to the top of the page.
@@ -56,5 +73,16 @@ test("an analyst takes an alert to a case, through an RFI and on to QA", async (
 
   // The case appears in the list with its new state.
   await page.getByRole("link", { name: "All cases" }).click();
-  await expect(page.getByRole("cell", { name: "Awaiting QA" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Awaiting QA" }).first()).toBeVisible();
+});
+
+test("an analyst takes the next referral from the queue and opens its case", async ({ page }) => {
+  await signIn(page, "/login");
+
+  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+  await page.getByRole("button", { name: "Take next SAR" }).click();
+  await expect(page).toHaveURL(/\/sars\/\d+$/);
+  await page.getByRole("button", { name: "Open case" }).click();
+  await expect(page).toHaveURL(/\/cases\/\d+$/);
+  await expect(page.getByRole("button", { name: "Start investigation" })).toBeVisible();
 });

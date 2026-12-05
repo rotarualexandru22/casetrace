@@ -35,7 +35,7 @@ export function RfiActivityReview({ caseId, rfiId }: { caseId: number; rfiId: nu
             new alerts.
             {!data.sinceRfi &&
               data.transactions.length > 0 &&
-              " The synthetic data ends earlier, so the first transactions after the flagged period are shown instead."}
+              " The synthetic data ends earlier, so earlier transactions on the account are shown instead."}
           </p>
           {data.transactions.length > 0 && <TransactionRows rows={data.transactions} />}
         </>
