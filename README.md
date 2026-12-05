@@ -38,8 +38,7 @@ npm install
 # Fill in the values in .env (see below), then:
 npm run db:up
 npm run db:reset  # create tables and load synthetic data
-npm run dev:api   # http://localhost:4000/health
-npm run dev:web   # http://localhost:3000, in a second terminal
+npm run dev       # web on http://localhost:3000, API on http://localhost:4000/health
 ```
 
 Sign in with one of the seeded accounts (`analyst1@example.com`, `analyst2@example.com`, `qa@example.com`, `admin@example.com`) and the value of `DEMO_USER_PASSWORD`.
@@ -74,8 +73,9 @@ Run from the project root.
 
 | Script | What it does |
 |---|---|
-| `npm run dev:api` | Builds the shared package, then starts the API in watch mode |
-| `npm run dev:web` | Starts the Next.js dev server |
+| `npm run dev` | Starts the database, builds the shared package, then runs the API and web app together; `Ctrl+C` stops both |
+| `npm run dev:api` | Builds the shared package, then starts only the API in watch mode |
+| `npm run dev:web` | Builds the shared package, then starts only the Next.js dev server |
 | `npm run build` | Builds shared, API and web, in that order |
 | `npm run lint` | ESLint in every workspace and in `e2e` |
 | `npm run typecheck` | `tsc --noEmit` in every workspace and in `e2e` |
