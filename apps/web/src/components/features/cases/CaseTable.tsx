@@ -1,5 +1,6 @@
 import type { CaseSummary } from "@casetrace/shared";
 import Link from "next/link";
+import { Badge } from "@/components/ui/Badge";
 import { Table, Td, Th } from "@/components/ui/Table";
 import { formatDate } from "@/lib/format";
 import { PriorityBadge, RfiBadge, SlaBadge } from "./CaseBadges";
@@ -33,6 +34,7 @@ export function CaseTable({ rows, now }: { rows: CaseSummary[]; now: number }) {
               <span className="flex flex-wrap items-center gap-1">
                 {CASE_STATUS_LABELS[row.status]}
                 {row.rfiStage && <RfiBadge stage={row.rfiStage} />}
+                {row.returned && <Badge tone="red">Returned by QA</Badge>}
               </span>
             </Td>
             <Td>

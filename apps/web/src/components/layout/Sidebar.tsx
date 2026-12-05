@@ -4,7 +4,7 @@ import type { UserRole } from "@casetrace/shared";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType } from "react";
-import { AlertsIcon, CasesIcon, SarsIcon, WorkIcon } from "@/components/ui/icons";
+import { AlertsIcon, CasesIcon, ReviewIcon, SarsIcon, WorkIcon } from "@/components/ui/icons";
 
 interface Destination {
   href: string;
@@ -16,6 +16,7 @@ interface Destination {
 // Only built destinations are listed; each names the roles that may see it.
 const DESTINATIONS: Destination[] = [
   { href: "/my-work", label: "My work", roles: ["analyst"], icon: WorkIcon },
+  { href: "/qa", label: "QA review", roles: ["qa"], icon: ReviewIcon },
   { href: "/alerts", label: "Alerts", roles: ["analyst", "qa", "admin"], icon: AlertsIcon },
   { href: "/sars", label: "SARs", roles: ["analyst", "qa", "admin"], icon: SarsIcon },
   { href: "/cases", label: "Cases", roles: ["analyst", "qa", "admin"], icon: CasesIcon },
