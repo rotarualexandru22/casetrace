@@ -126,7 +126,15 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/cases/:id` | Signed in | One case with customer, alerts, notes and RFIs |
 | `GET /api/cases/:id/sars` | Signed in | The SARs the case investigates |
 | `GET /api/cases/:id/transactions` | Signed in | The customer's transactions, marking those the case's alerts flagged; filter `flagged` |
-| `POST /api/cases/:id/alerts`, `/start`, `/priority`, `/notes`, `/submit` | Analyst, owner | Add alerts, start, change priority with a reason, add a note, submit to QA |
+| `POST /api/cases/:id/alerts`, `/start`, `/priority`, `/notes` | Analyst, owner | Add alerts, start, change priority with a reason, add a note |
+| `GET /api/cases/:id/investigation` | Signed in | The investigation, money moved in the review period, suggested red flags and what blocks submission |
+| `PUT /api/cases/:id/investigation/scope`, `/analysis`, `/decision` | Analyst, owner | Save a step; names the `version` it was edited from |
+| `PUT /api/cases/:id/investigation/red-flags/:code` | Analyst, owner | Confirm, dismiss or reopen a red flag |
+| `POST /api/cases/:id/submit` | Analyst, owner | Send the `version` shown to QA |
+| `GET /api/cases/:id/submissions` | Signed in | Every submitted version with its review |
+| `GET /api/reviews` | Signed in | Cases waiting for QA, longest waiting first |
+| `POST /api/cases/:id/review` | QA, not owner or SAR author | Approve (closes the case) or return with reasons |
+| `GET /api/cases/:id/audit` | Signed in | Audit trail of the case, its SARs and alerts |
 | `POST /api/cases/:id/rfis` | Analyst, owner | Record a request for information as sent |
 | `GET /api/cases/:id/rfis/:rfiId/activity` | Signed in | Account activity since the RFI |
 | `POST /api/cases/:id/rfis/:rfiId/reminders`, `/response`, `/decision` | Analyst, owner | Record a due reminder, a reply, or the outcome |
@@ -142,6 +150,7 @@ Authentication uses a 15-minute JWT access token and a 7-day rotating refresh to
 - **Triage:** analysts assign, release and close alerts as false positives, write a SAR from them or add them to their open case.
 - **SARs:** a queue and lists, a draft editor prefilled from customer and alert data, and referrals recorded and assigned by admins.
 - **Case workbench:** a case list with SLA and RFI indicators; a case page with the SARs, the alerts and their evidence, RFIs, notes, the transaction timeline with flagged payments highlighted and the customer profile.
+- **Investigation and QA:** four steps (scope, red flags, analysis, decision), a QA queue and checklist, every submitted version, and the audit trail on the case page.
 - **Keyboard:** arrow keys or `j` / `k` move, `Enter` opens, `Esc` closes, `a` assigns, `x` closes as false positive, `?` lists the shortcuts. Single-letter keys can be switched off.
 - **Themes:** light and dark, following the system until chosen.
 - **Sessions:** an expired access token is renewed once and the request replayed. Pages are guarded in the browser, because the auth cookies are scoped to `/api`; the API enforces every permission.
@@ -170,7 +179,8 @@ An analyst opens a case from a SAR assigned to them; a customer has at most one 
 
 ```
 open ──► in_progress ⇄ pending_rfi
-             └──────► pending_qa
+             └──────► pending_qa ──► closed_reviewed | closed_escalated
+                          └──────► in_progress (returned)
 ```
 
 - **Priority and SLA:** the case takes the SAR's priority (from alert scores: 80+ high, 50 to 79 medium, below 50 low), which sets the due date (10, 20 or 30 days from opening). The owner can change the priority with a reason.
@@ -178,7 +188,15 @@ open ──► in_progress ⇄ pending_rfi
 - **Demo controls:** no emails are sent and no customer exists. "Simulate customer reply" records a prepared answer, labelled as simulated; "Fast-forward" moves one RFI to its next step. Both are audited.
 - **Concurrency:** every change locks the case row, and database constraints allow one open case per customer and one open RFI per case.
 
-All service levels and timings are invented demo values, not regulatory deadlines. The structured investigation, QA review and closing a case are not built yet.
+All service levels and timings are invented demo values, not regulatory deadlines.
+
+### Investigation and QA
+
+- **Steps:** scope (the SAR in the analyst's words, review period, money in and out, top senders and receivers with 30% or more highlighted), red flags, analysis, decision.
+- **Red flags:** the enabled rules run over the customer and review period with their stored thresholds and suggest flags; others are added from a catalogue. No AI is involved.
+- **Outcomes:** close after review, or escalate, which needs a confirmed red flag. Escalation is simulated: nothing is filed anywhere.
+- **QA:** a six-point checklist. Approval needs every check to pass and closes the case; a return needs a reason and a comment. The reviewer is neither the case owner nor a SAR author.
+- **Versions:** each submission is stored with its review, and database triggers reject changes to them.
 
 ## Rules engine
 
