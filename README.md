@@ -60,7 +60,7 @@ All variables live in a single `.env` file in the project root. It is never comm
 | `LOG_LEVEL` | API | pino log level, default `info` |
 | `TRUST_PROXY_HOPS` | API | Reverse proxies in front of the API, used for client IPs; default `0` |
 | `LOGIN_RATE_LIMIT` | API | Login attempts per account per 15 minutes (five times that per client IP), default `10` |
-| `API_ORIGIN` | Web (Vercel) | Address the web app forwards `/api/*` to; required on Vercel, local runs use `http://localhost:4000` |
+| `API_ORIGIN` | Web (Vercel) | Address the web app forwards `/api/*` to; required on Vercel, local runs use `http://localhost:4000` and `next dev` ignores this variable |
 | `PROXY_SHARED_SECRET` | Web, API | Optional, at least 32 random characters, same value in both; lets the API trust the client address sent by the web proxy, which sends it only when running on Vercel |
 
 The web app does not read the root `.env`: `API_ORIGIN` and `PROXY_SHARED_SECRET` are set in the Vercel project.
