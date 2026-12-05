@@ -103,6 +103,7 @@ describe("/api/cases/:id/investigation", () => {
       { periodFrom: "2026-09-30", periodTo: "2026-09-01" },
       { periodFrom: "2020-01-01", periodTo: "2026-09-01" },
       { periodFrom: "2026-02-30", periodTo: "2026-03-01" },
+      { periodFrom: "0000-01-01", periodTo: "0000-02-01" },
     ]) {
       expect((await saveScope(url, null, period)).status, period.periodFrom).toBe(400);
     }
@@ -129,6 +130,26 @@ describe("/api/cases/:id/investigation", () => {
     expect((await analyst.put(`${url}/red-flags/made_up`).send({ decision: null })).status).toBe(
       404,
     );
+  });
+
+  it("starts suggested flags over when the period changes, keeping manual ones", async () => {
+    const { url } = await newCase();
+    const first = await saveScope(url, null);
+    expect(first.status).toBe(200);
+    for (const code of ["cash_below_threshold", "no_economic_purpose"]) {
+      await analyst.put(`${url}/red-flags/${code}`).send({ decision: "confirmed" });
+    }
+    const quiet = await saveScope(url, (await view(url)).version, {
+      periodFrom: "2025-01-01",
+      periodTo: "2025-01-31",
+    });
+    expect(quiet.body.redFlags.map((f: RedFlagState) => f.code)).toEqual(["no_economic_purpose"]);
+  });
+
+  it("counts both ends of the review period in full", async () => {
+    const { url } = await newCase();
+    const day = await saveScope(url, null, { periodFrom: "2026-09-01", periodTo: "2026-09-02" });
+    expect(day.body.scope).toMatchObject({ moneyIn: "19400.00", countIn: 2, countOut: 0 });
   });
 
   it("rejects a save made on an older copy", async () => {

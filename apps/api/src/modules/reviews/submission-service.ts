@@ -25,7 +25,7 @@ async function takeSnapshot(tx: DbOrTx, caseId: number): Promise<SubmissionSnaps
     periodFrom,
     periodTo,
     scope,
-    redFlags: draft.redFlags.filter((flag) => flag.decision),
+    redFlags: draft.redFlags,
     analysis: draft.analysis,
     outcome,
     rationale: draft.rationale,

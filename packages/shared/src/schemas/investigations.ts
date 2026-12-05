@@ -80,12 +80,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // The saved copy a change was made on; null before the first save.
 const versionSchema = isoDateTimeSchema.nullable();
 
+const reviewDateSchema = z.iso
+  .date("Choose a date.")
+  .refine((date) => date >= "2000-01-01", "Choose a date from 2000 onwards.");
+
 export const saveScopeRequestSchema = z
   .object({
     version: versionSchema,
     sarSummary: explanationSchema,
-    periodFrom: z.iso.date("Choose a date."),
-    periodTo: z.iso.date("Choose a date."),
+    periodFrom: reviewDateSchema,
+    periodTo: reviewDateSchema,
   })
   .refine((scope) => scope.periodFrom <= scope.periodTo, {
     path: ["periodTo"],

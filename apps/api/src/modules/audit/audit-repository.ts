@@ -14,13 +14,17 @@ const auditRow = z.object({
   entity_id: z.coerce.number().int(),
 });
 
-// Entries about the case itself, the SARs it investigates and the alerts in it.
+// Entries about the case itself, the SARs it investigates and the alerts in it. The audit log
+// outlives a reseed that restarts ids, so entries older than the record are another record's.
 const aboutCase = (caseId: number) => sql`
-  (l.entity_type = 'case' AND l.entity_id = ${String(caseId)})
-  OR (l.entity_type = 'sar' AND l.entity_id IN
-        (SELECT s.id::text FROM sars s WHERE s.case_id = ${caseId}))
-  OR (l.entity_type = 'alert' AND l.entity_id IN
-        (SELECT ca.alert_id::text FROM case_alerts ca WHERE ca.case_id = ${caseId}))
+  (l.entity_type = 'case' AND l.entity_id = ${String(caseId)}
+     AND l.at >= (SELECT c.created_at FROM cases c WHERE c.id = ${caseId}))
+  OR (l.entity_type = 'sar' AND EXISTS
+        (SELECT 1 FROM sars s
+         WHERE s.case_id = ${caseId} AND s.id::text = l.entity_id AND l.at >= s.created_at))
+  OR (l.entity_type = 'alert' AND EXISTS
+        (SELECT 1 FROM case_alerts ca JOIN alerts a ON a.id = ca.alert_id
+         WHERE ca.case_id = ${caseId} AND a.id::text = l.entity_id AND l.at >= a.created_at))
 `;
 
 export async function listCaseAudit(db: DbOrTx, caseId: number, query: AuditQuery) {

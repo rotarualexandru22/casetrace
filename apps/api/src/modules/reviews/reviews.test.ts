@@ -2,8 +2,9 @@ import { QA_CHECKS, type CaseSubmissions } from "@casetrace/shared";
 import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { caseSubmissions, qaReviews, sars, users } from "../../db/schema.js";
+import { auditLog, caseSubmissions, qaReviews, sars, users } from "../../db/schema.js";
 import { alertFactory, claim, openCase, submitCase, type Agent } from "../../test/alert-flow.js";
+import { reviewBlock } from "./review-policy.js";
 import { createTestApp, ROLE_EMAILS, signedInAgent, type TestApp } from "../../test/test-app.js";
 
 const checklist = (failed?: string) =>
@@ -46,7 +47,8 @@ describe("QA review", () => {
 
   // A case already waiting for QA, with its newest submission.
   async function waitingCase(outcome?: "close_after_review" | "escalate") {
-    const { ids, customerId } = await makeAlerts(60, 60);
+    // Three deposits, enough for the structuring check to suggest its flag.
+    const { ids, customerId } = await makeAlerts(60, 60, 60);
     await claim(analyst, ids[0]!, ids[1]!);
     const caseId = (await openCase(analyst, customerId, [ids[0]!])).id;
     await analyst.post(`/api/cases/${caseId}/start`);
@@ -72,7 +74,13 @@ describe("QA review", () => {
     });
     expect(latest.snapshot.alerts).toHaveLength(1);
     expect(latest.snapshot.sars).toHaveLength(1);
-    expect(latest.snapshot.redFlags.every((f) => f.decision)).toBe(true);
+    // Suggestions the analyst left open are part of what QA reads.
+    expect(latest.snapshot.redFlags).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: "cash_below_threshold", decision: null }),
+        expect.objectContaining({ code: "no_economic_purpose", decision: "confirmed" }),
+      ]),
+    );
 
     expect((await request(t.app).get("/api/reviews")).status).toBe(401);
     const queue = await qa.get("/api/reviews?pageSize=100");
@@ -94,6 +102,13 @@ describe("QA review", () => {
     expect((await submissionsFor(qa, caseId)).reviewBlock).toContain("another reviewer");
     const res = await review(qa, caseId, approved(latest.id));
     expect(res.body.error.code).toBe("review_not_allowed");
+  });
+
+  it("never lets the case owner decide, whatever their role", () => {
+    const user = { id: 7, email: "q@example.com", name: "Q", role: "qa" as const };
+    const item = { status: "pending_qa" as const, ownerId: 7, sarAuthorIds: [null] };
+    expect(reviewBlock(user, item)).toContain("another reviewer");
+    expect(reviewBlock(user, { ...item, ownerId: 8 })).toBeNull();
   });
 
   it("approves only a full checklist, and returns only with a reason and a comment", async () => {
@@ -171,5 +186,14 @@ describe("QA review", () => {
     );
     expect(res.body.data[0]).toMatchObject({ actorName: "Quinn Reviewer", entityId: caseId });
     expect((await qa.get("/api/cases/999999/audit")).status).toBe(404);
+    // An entry from before the record existed belonged to an earlier one with the same id.
+    await t.ctx.db.insert(auditLog).values({
+      action: "case.approved",
+      entityType: "case",
+      entityId: String(caseId),
+      at: new Date("2020-01-01T00:00:00Z"),
+    });
+    const after = await qa.get(`/api/cases/${caseId}/audit?pageSize=100`);
+    expect(after.body.total).toBe(res.body.total);
   });
 });

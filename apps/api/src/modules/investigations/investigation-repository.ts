@@ -43,6 +43,15 @@ export async function upsertFlag(db: DbOrTx, values: typeof caseRedFlags.$inferI
     });
 }
 
+// Removes decisions on suggested flags and returns their codes.
+export async function deleteSuggestedFlags(db: DbOrTx, caseId: number): Promise<string[]> {
+  const rows = await db
+    .delete(caseRedFlags)
+    .where(and(eq(caseRedFlags.caseId, caseId), eq(caseRedFlags.origin, "suggested")))
+    .returning({ code: caseRedFlags.code });
+  return rows.map((row) => row.code);
+}
+
 export async function deleteFlag(db: DbOrTx, caseId: number, code: RedFlagCode) {
   await db
     .delete(caseRedFlags)

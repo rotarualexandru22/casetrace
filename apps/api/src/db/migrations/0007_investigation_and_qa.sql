@@ -59,7 +59,7 @@ ALTER TABLE "case_red_flags" ADD CONSTRAINT "case_red_flags_decided_by_id_users_
 ALTER TABLE "case_submissions" ADD CONSTRAINT "case_submissions_case_id_cases_id_fk" FOREIGN KEY ("case_id") REFERENCES "public"."cases"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "case_submissions" ADD CONSTRAINT "case_submissions_submitted_by_id_users_id_fk" FOREIGN KEY ("submitted_by_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "qa_reviews" ADD CONSTRAINT "qa_reviews_submission_id_case_submissions_id_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."case_submissions"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "qa_reviews" ADD CONSTRAINT "qa_reviews_reviewer_id_users_id_fk" FOREIGN KEY ("reviewer_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint--> statement-breakpoint
+ALTER TABLE "qa_reviews" ADD CONSTRAINT "qa_reviews_reviewer_id_users_id_fk" FOREIGN KEY ("reviewer_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 -- Submissions and reviews are written once.
 CREATE FUNCTION reject_record_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
