@@ -84,6 +84,7 @@ test("a case goes from SAR to RFI, investigation, QA return, approval and closur
   await page.getByLabel("Add a red flag from the catalogue").selectOption("no_economic_purpose");
   await page.getByRole("button", { name: "Add as confirmed" }).click();
   await expect(step("2. Red flags · done")).toBeVisible();
+  await expect(page.getByLabel("Add a red flag from the catalogue")).toBeFocused();
 
   // Steps 3 and 4: unsaved text keeps the case from going to QA.
   await step("3. Analysis").click();
@@ -100,6 +101,7 @@ test("a case goes from SAR to RFI, investigation, QA return, approval and closur
   await page.getByRole("button", { name: "Save decision" }).click();
   await send.click();
   await expect(page.getByText("Submitted to QA; the case is now read-only.")).toBeVisible();
+  await expect(page.locator("#case-actions")).toBeFocused();
   const caseUrl = page.url();
 
   // A second person reviews it: first a return with a reason.

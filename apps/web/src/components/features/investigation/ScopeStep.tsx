@@ -42,7 +42,7 @@ export function ScopeStep({
     if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
     setErrors({});
     const { sarSummary, periodFrom, periodTo } = parsed.data;
-    form.replace({ sarSummary, periodFrom, periodTo });
+    form.sending({ sarSummary, periodFrom, periodTo });
     save.mutate({
       run: () => investigationApi.saveScope(caseId, parsed.data),
       message: "Scope saved.",
@@ -52,7 +52,10 @@ export function ScopeStep({
   return (
     <div className="flex flex-col gap-4">
       <form onSubmit={submit} noValidate className="flex max-w-3xl flex-col gap-2">
-        {form.stale && <StaleStep onReload={form.reload} />}
+        <p className="text-xs text-ink-secondary">
+          Changing the period clears decisions on suggested red flags.
+        </p>
+        {form.stale && <StaleStep onReload={form.reload} onKeep={form.keep} />}
         <Textarea
           id="scope-summary"
           label="The SAR in your own words"
@@ -83,7 +86,7 @@ export function ScopeStep({
           />
         </div>
         <div>
-          <Button type="submit" variant="primary" busy={save.isPending}>
+          <Button type="submit" variant="primary" busy={save.isPending} disabled={form.stale}>
             Save scope
           </Button>
         </div>

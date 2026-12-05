@@ -1,26 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isDirty, isStale, reconcile, type StepState } from "./step-state";
 
-const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
-
-// The text of one step. It follows the saved copy until the analyst types, and never silently
-// replaces typed text when the saved copy changes elsewhere.
+// The text of one step. It never silently replaces typed text, or saves over a newer copy.
 export function useStepForm<T extends Record<string, string>>(
   saved: T,
   onDirty: (dirty: boolean) => void,
 ) {
-  const [base, setBase] = useState(saved);
-  const [values, setValues] = useState(saved);
+  const [state, setState] = useState<StepState<T>>({ base: saved, values: saved, sent: null });
 
-  // Adopted during render: nothing was typed, or what was typed is now saved.
-  if (!same(base, saved) && (same(values, base) || same(values, saved))) {
-    setBase(saved);
-    setValues(saved);
-  }
+  // Adopted during render, so the screen never shows a copy that is about to be replaced.
+  const current = reconcile(state, saved);
+  if (current !== state) setState(current);
 
-  const dirty = !same(values, saved);
-  const stale = !same(base, saved) && dirty;
+  const dirty = isDirty(current, saved);
 
   // The section needs to know about unsaved text before it lets the case go to QA.
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
@@ -34,14 +28,13 @@ export function useStepForm<T extends Record<string, string>>(
   }, [dirty]);
 
   return {
-    values,
+    values: current.values,
     dirty,
-    stale,
-    set: (patch: Partial<T>) => setValues({ ...values, ...patch }),
-    replace: setValues,
-    reload: () => {
-      setBase(saved);
-      setValues(saved);
-    },
+    stale: isStale(current, saved),
+    set: (patch: Partial<T>) => setState({ ...current, values: { ...current.values, ...patch } }),
+    sending: (values: T) => setState({ ...current, values, sent: values }),
+    reload: () => setState({ base: saved, values: saved, sent: null }),
+    // The analyst has seen the notice and chooses to save over the newer copy.
+    keep: () => setState({ ...current, base: saved }),
   };
 }

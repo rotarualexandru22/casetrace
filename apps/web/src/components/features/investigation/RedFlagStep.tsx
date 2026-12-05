@@ -30,8 +30,14 @@ export function RedFlagStep({
     value: flag.code,
     label: RED_FLAG_LABELS[flag.code],
   }));
-  const decide = (code: RedFlagCode, decision: RedFlagDecision | null) =>
+  // Buttons stay focusable while saving, so a second press is ignored here.
+  function decide(code: RedFlagCode, decision: RedFlagDecision | null) {
+    if (save.isPending) return;
+    const removes =
+      decision === null && item.redFlags.find((f) => f.code === code)?.origin === "manual";
     save.mutate({ run: () => investigationApi.decideFlag(caseId, code, decision) });
+    if (removes) document.getElementById("add-flag")?.focus();
+  }
 
   return (
     <div className="flex max-w-4xl flex-col gap-3">
@@ -53,7 +59,7 @@ export function RedFlagStep({
                     key={decision}
                     size="sm"
                     aria-pressed={flag.decision === decision}
-                    disabled={save.isPending}
+                    aria-disabled={save.isPending || undefined}
                     variant={flag.decision === decision ? "primary" : "secondary"}
                     onClick={() => decide(flag.code, flag.decision === decision ? null : decision)}
                   >
@@ -75,12 +81,13 @@ export function RedFlagStep({
           onChange={(e) => setPicked(e.target.value)}
         />
         <Button
-          disabled={!picked || save.isPending}
+          aria-disabled={!picked || save.isPending || undefined}
           onClick={() => {
             const flag = RED_FLAGS.find((candidate) => candidate.code === picked);
-            if (!flag) return;
+            if (!flag || save.isPending) return;
             decide(flag.code, "confirmed");
             setPicked("");
+            document.getElementById("add-flag")?.focus();
           }}
         >
           Add as confirmed

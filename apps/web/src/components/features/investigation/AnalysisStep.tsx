@@ -33,7 +33,7 @@ export function AnalysisStep({
     const parsed = saveAnalysisRequestSchema.safeParse({ version: item.version, ...form.values });
     if (!parsed.success) return setError(parsed.error.issues[0]?.message);
     setError(undefined);
-    form.replace({ analysis: parsed.data.analysis });
+    form.sending({ analysis: parsed.data.analysis });
     save.mutate({
       run: () => investigationApi.saveAnalysis(caseId, parsed.data),
       message: "Analysis saved.",
@@ -42,7 +42,7 @@ export function AnalysisStep({
 
   return (
     <form onSubmit={submit} noValidate className="flex max-w-3xl flex-col gap-2">
-      {form.stale && <StaleStep onReload={form.reload} />}
+      {form.stale && <StaleStep onReload={form.reload} onKeep={form.keep} />}
       <Textarea
         id="analysis-text"
         label="What is happening on the account"
@@ -53,7 +53,7 @@ export function AnalysisStep({
         error={error}
       />
       <div>
-        <Button type="submit" variant="primary" busy={save.isPending}>
+        <Button type="submit" variant="primary" busy={save.isPending} disabled={form.stale}>
           Save analysis
         </Button>
       </div>

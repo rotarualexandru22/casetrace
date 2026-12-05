@@ -93,6 +93,7 @@ export function CaseActions({
   return (
     <div
       ref={bar}
+      id="case-actions"
       tabIndex={-1}
       className="flex flex-col gap-2 border-b border-rule-hair bg-band px-4 py-2"
     >

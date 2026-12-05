@@ -39,7 +39,7 @@ export function SubmissionBody({ snapshot }: { snapshot: SubmissionSnapshot }) {
           ))}
         </ul>
       </Part>
-      <Part title={`Red flags (${snapshot.redFlags.length} decided)`}>
+      <Part title={`Red flags (${snapshot.redFlags.length})`}>
         <ul>
           {snapshot.redFlags.map((flag) => (
             <RedFlagRow key={flag.code} flag={flag} />

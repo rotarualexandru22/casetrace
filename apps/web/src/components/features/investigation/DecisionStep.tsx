@@ -59,7 +59,7 @@ export function DecisionStep({
       return setErrors({ ...found, outcome: found.outcome && "Choose an outcome." });
     }
     setErrors({});
-    form.replace({ outcome: parsed.data.outcome, rationale: parsed.data.rationale });
+    form.sending({ outcome: parsed.data.outcome, rationale: parsed.data.rationale });
     save.mutate({
       run: () => investigationApi.saveDecision(caseId, parsed.data),
       message: "Decision saved.",
@@ -69,7 +69,7 @@ export function DecisionStep({
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <form onSubmit={submit} noValidate className="flex flex-col gap-2">
-        {form.stale && <StaleStep onReload={form.reload} />}
+        {form.stale && <StaleStep onReload={form.reload} onKeep={form.keep} />}
         <Select
           id="decision-outcome"
           label="Outcome"
@@ -90,7 +90,7 @@ export function DecisionStep({
           error={errors.rationale}
         />
         <div>
-          <Button type="submit" busy={save.isPending}>
+          <Button type="submit" busy={save.isPending} disabled={form.stale}>
             Save decision
           </Button>
         </div>
@@ -116,6 +116,8 @@ export function DecisionStep({
             saveCase.mutate({
               run: () => caseApi.submit(caseId, version),
               message: "Case submitted to QA.",
+              // This section is about to close; focus moves to the case bar.
+              done: () => document.getElementById("case-actions")?.focus(),
             });
           }}
         >
