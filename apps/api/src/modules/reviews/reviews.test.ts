@@ -3,7 +3,15 @@ import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auditLog, caseSubmissions, qaReviews, sars, users } from "../../db/schema.js";
-import { alertFactory, claim, openCase, submitCase, type Agent } from "../../test/alert-flow.js";
+import {
+  alertFactory,
+  claim,
+  fileSar,
+  investigate,
+  openCase,
+  submitCase,
+  type Agent,
+} from "../../test/alert-flow.js";
 import { reviewBlock } from "./review-policy.js";
 import { createTestApp, ROLE_EMAILS, signedInAgent, type TestApp } from "../../test/test-app.js";
 
@@ -145,6 +153,22 @@ describe("QA review", () => {
     expect(history[1]?.review).toMatchObject({ reasons: ["analysis_insufficient"] });
     const twice = await review(qa, caseId, approved(second.id));
     expect(twice.body.error.code).toBe("review_not_allowed");
+  });
+
+  it("still reviews a case when a SAR arrives with QA, but not its resubmission", async () => {
+    const approvedCase = await waitingCase();
+    await fileSar(analyst, approvedCase.customerId);
+    const closed = await review(qa, approvedCase.caseId, approved(approvedCase.latest.id));
+    expect(closed.body.status).toBe("closed_reviewed");
+
+    const { caseId, customerId, latest } = await waitingCase();
+    const later = await fileSar(analyst, customerId);
+    expect((await review(qa, caseId, returned(latest.id))).status).toBe(200);
+    const { version } = await investigate(analyst, caseId);
+    const submit = () => analyst.post(`/api/cases/${caseId}/submit`).send({ version });
+    expect((await submit()).body.error.code).toBe("investigation_incomplete");
+    expect((await analyst.post(`/api/sars/${later.id}/open-case`)).status).toBe(200);
+    expect((await submit()).body.status).toBe("pending_qa");
   });
 
   it("closes an escalation as escalated and frees the customer for a new case", async () => {
