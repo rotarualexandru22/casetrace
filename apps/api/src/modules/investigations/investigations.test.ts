@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   alertFactory,
   claim,
+  fileSar,
   investigate,
   openCase,
   REVIEW_PERIOD,
@@ -173,6 +174,26 @@ describe("/api/cases/:id/investigation", () => {
     expect(bare.missing).toEqual(["Confirm at least one red flag to escalate."]);
     const res = await analyst.post(`/api/cases/${caseId}/submit`).send({ version: bare.version });
     expect(res.body.error.code).toBe("investigation_incomplete");
+  });
+
+  it("waits for every filed SAR of the customer to join the case", async () => {
+    const { ids, customerId } = await makeAlerts(60);
+    await claim(analyst, ...ids);
+    const caseId = (await openCase(analyst, customerId, ids)).id;
+    await analyst.post(`/api/cases/${caseId}/start`);
+    const { version } = await investigate(analyst, caseId);
+    const later = await fileSar(other, customerId);
+
+    const url = `/api/cases/${caseId}/investigation`;
+    const blocked = await view(url);
+    expect(blocked.waitingSarIds).toEqual([later.id]);
+    expect(blocked.missing).toEqual(["Add every waiting SAR of this customer to the case."]);
+    const submit = () => analyst.post(`/api/cases/${caseId}/submit`).send({ version });
+    expect((await submit()).body.error.code).toBe("investigation_incomplete");
+
+    expect((await analyst.post(`/api/sars/${later.id}/open-case`)).status).toBe(200);
+    expect((await view(url)).waitingSarIds).toEqual([]);
+    expect((await submit()).body.status).toBe("pending_qa");
   });
 
   it("submits only a complete investigation that matches what the analyst saw", async () => {

@@ -124,6 +124,16 @@ export async function lockNextQueued(db: DbOrTx) {
   return row;
 }
 
+// Filed SARs of the customer that no case has taken in yet, oldest first.
+export async function listWaitingSarIds(db: DbOrTx, customerId: number): Promise<number[]> {
+  const rows = await db
+    .select({ id: sars.id })
+    .from(sars)
+    .where(and(eq(sars.customerId, customerId), inArray(sars.status, ["queued", "assigned"])))
+    .orderBy(asc(sars.id));
+  return rows.map((r) => r.id);
+}
+
 // Other filed SARs of the customer that have not been opened yet.
 export function lockPendingSars(db: DbOrTx, customerId: number, exceptId: number) {
   return db

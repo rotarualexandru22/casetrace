@@ -9,6 +9,7 @@ import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
 import { DAY_MS } from "../cases/case-policy.js";
 import { findCase } from "../cases/case-repository.js";
+import { listWaitingSarIds } from "../sars/sar-repository.js";
 import { findInvestigation, listDecidedFlags } from "./investigation-repository.js";
 import { suggestRedFlags } from "./red-flag-checks.js";
 import { selectScopeFigures } from "./scope-repository.js";
@@ -22,7 +23,13 @@ export function reviewWindow(from: string, to: string) {
 export function missingSteps(
   draft: Pick<
     Investigation,
-    "sarSummary" | "periodFrom" | "analysis" | "outcome" | "rationale" | "redFlags"
+    | "sarSummary"
+    | "periodFrom"
+    | "analysis"
+    | "outcome"
+    | "rationale"
+    | "redFlags"
+    | "waitingSarIds"
   >,
   status: CaseStatus,
 ): string[] {
@@ -35,6 +42,7 @@ export function missingSteps(
     escalating && !confirmed ? "Confirm at least one red flag to escalate." : "",
     status === "pending_rfi" ? "Decide the open RFI." : "",
     status === "open" ? "Start the investigation." : "",
+    draft.waitingSarIds.length ? "Add every waiting SAR of this customer to the case." : "",
   ].filter(Boolean);
 }
 
@@ -76,6 +84,7 @@ export async function loadInvestigation(db: DbOrTx, caseId: number): Promise<Inv
     rationale: saved?.rationale ?? "",
     scope,
     redFlags,
+    waitingSarIds: await listWaitingSarIds(db, current.customerId),
   };
   return { ...draft, missing: missingSteps(draft, current.status) };
 }

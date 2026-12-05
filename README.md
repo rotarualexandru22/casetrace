@@ -130,7 +130,7 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/cases/:id/investigation` | Signed in | The investigation, money moved in the review period, suggested red flags and what blocks submission |
 | `PUT /api/cases/:id/investigation/scope`, `/analysis`, `/decision` | Analyst, owner | Save a step; names the `version` it was edited from |
 | `PUT /api/cases/:id/investigation/red-flags/:code` | Analyst, owner | Confirm, dismiss or reopen a red flag |
-| `POST /api/cases/:id/submit` | Analyst, owner | Send the `version` shown to QA |
+| `POST /api/cases/:id/submit` | Analyst, owner | Send the `version` shown to QA; refused while a filed SAR of the customer waits to be added |
 | `GET /api/cases/:id/submissions` | Signed in | Every submitted version with its review |
 | `GET /api/reviews` | Signed in | Cases waiting for QA, longest waiting first |
 | `POST /api/cases/:id/review` | QA, not owner or SAR author | Approve (closes the case) or return with reasons |
@@ -171,7 +171,7 @@ draft ──► queued ──► assigned ──► opened (case)
 - **Sources:** analysts write their own, from alerts or about a customer. Admins record referrals from branch staff, customer service or another team, and a set of invented referrals seeds the demo.
 - **Queue:** taken by priority, then age. Two analysts asking for the next SAR receive different ones.
 - **Priority:** the highest linked alert score; without alerts the author chooses.
-- **Open cases:** a new SAR for a customer with an open case goes to that case's owner and joins it.
+- **Open cases:** a new SAR for a customer with an open case goes to that case's owner and joins it. Until the owner adds it, the case cannot be sent to QA.
 
 ## Cases and requests for information
 

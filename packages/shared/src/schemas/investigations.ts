@@ -195,6 +195,8 @@ export const investigationSchema = z.object({
   scope: scopeFiguresSchema.nullable(),
   // Suggested flags and every flag the analyst decided on.
   redFlags: z.array(redFlagStateSchema),
+  // Filed SARs of the customer not yet added to the case.
+  waitingSarIds: z.array(z.number().int()),
   // What still blocks submission to QA.
   missing: z.array(z.string()),
 });

@@ -6,8 +6,10 @@ import {
   saveDecisionRequestSchema,
   type Investigation,
 } from "@casetrace/shared";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { SaveCase } from "@/components/features/cases/use-case-change";
+import { sarReference } from "@/components/features/sars/labels";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Select } from "@/components/ui/Select";
@@ -46,10 +48,8 @@ export function DecisionStep({
   const form = useStepForm<{ outcome: string; rationale: string }>(saved, onDirty);
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   const outcome = INVESTIGATION_OUTCOMES.find((value) => value === form.values.outcome);
-  const blockers = [
-    ...item.missing,
-    ...(unsaved || form.dirty ? ["Save the text you changed."] : []),
-  ];
+  const unsavedText = unsaved || form.dirty;
+  const blockers = [...item.missing, ...(unsavedText ? ["Save the text you changed."] : [])];
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -103,6 +103,21 @@ export function DecisionStep({
               <li key={blocker}>{blocker}</li>
             ))}
           </ul>
+          {item.waitingSarIds.length > 0 && (
+            <p className="flex flex-wrap gap-x-2">
+              <span>Waiting:</span>
+              {item.waitingSarIds.map((id) =>
+                // Following a link would discard unsaved text, so it appears once all is saved.
+                unsavedText ? (
+                  <span key={id}>{sarReference(id)}</span>
+                ) : (
+                  <Link key={id} href={`/sars/${id}`} className="underline">
+                    Open {sarReference(id)}
+                  </Link>
+                ),
+              )}
+            </p>
+          )}
         </Notice>
       )}
       <div className="flex flex-wrap items-center gap-2">
