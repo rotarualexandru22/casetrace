@@ -1,9 +1,13 @@
 import { PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER } from "@casetrace/shared";
 import { NextResponse, type NextRequest } from "next/server";
 
-// The API address; a local default applies everywhere except on Vercel, where it must be set.
+const LOCAL_API = "http://localhost:4000";
+
+// The API address; Vercel must set it, and other production runs default to the local API.
 function apiOrigin(): string | undefined {
-  return process.env.API_ORIGIN || (process.env.VERCEL ? undefined : "http://localhost:4000");
+  // The dev server never leaves this machine, even if the shell carries a hosted API_ORIGIN.
+  if (process.env.NODE_ENV === "development") return LOCAL_API;
+  return process.env.API_ORIGIN || (process.env.VERCEL ? undefined : LOCAL_API);
 }
 
 // Forwards /api/* to the API from the same origin, so the auth cookies stay first-party.
