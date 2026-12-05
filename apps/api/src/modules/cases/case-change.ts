@@ -13,12 +13,14 @@ export interface CaseTarget {
   allowed: readonly CaseStatus[];
 }
 
-// Runs one change on a locked case for its owner, then returns the case as it now stands.
-export async function changeCase(
+type CaseChange = (tx: DbOrTx, current: LockedCase) => Promise<void>;
+
+// Runs one change on a locked case for its owner, in an allowed status.
+export async function withOwnedCase(
   ctx: AppContext,
   target: CaseTarget,
-  change: (tx: DbOrTx, current: LockedCase) => Promise<void>,
-): Promise<CaseDetail> {
+  change: CaseChange,
+): Promise<void> {
   await ctx.db.transaction(async (tx) => {
     const current = await lockCase(tx, target.caseId);
     if (!current) throw HttpError.notFound("Case not found.");
@@ -35,6 +37,15 @@ export async function changeCase(
     }
     await change(tx, current);
   });
+}
+
+// The same, returning the case as it now stands.
+export async function changeCase(
+  ctx: AppContext,
+  target: CaseTarget,
+  change: CaseChange,
+): Promise<CaseDetail> {
+  await withOwnedCase(ctx, target, change);
   return getCaseDetail(ctx, target.caseId);
 }
 
@@ -43,7 +54,7 @@ export async function moveCase(
   tx: DbOrTx,
   current: LockedCase,
   to: CaseStatus,
-  entry: { actorId: number; action: string },
+  { details, ...entry }: { actorId: number; action: string; details?: Record<string, unknown> },
 ): Promise<void> {
   assertTransition(current.status, to);
   await updateCase(tx, current.id, { status: to });
@@ -52,6 +63,6 @@ export async function moveCase(
     entityType: "case",
     entityId: current.id,
     before: { status: current.status },
-    after: { status: to },
+    after: { ...details, status: to },
   });
 }

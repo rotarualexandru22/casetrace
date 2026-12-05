@@ -61,6 +61,7 @@ function toCaseSummary(row: CaseRow, now: Date): CaseSummary {
     slaDueAt: row.sla_due_at.toISOString(),
     daysOpen: row.days_open,
     slaBreached: row.sla_breached,
+    returned: row.returned,
     rfiStage: openRfiStage(row, now),
   };
 }

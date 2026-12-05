@@ -2,7 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auditLog, cases } from "../../db/schema.js";
-import { alertFactory, claim, openCase, type Agent } from "../../test/alert-flow.js";
+import { alertFactory, claim, openCase, submitCase, type Agent } from "../../test/alert-flow.js";
 import { createTestApp, ROLE_EMAILS, signedInAgent, type TestApp } from "../../test/test-app.js";
 import { DAY_MS } from "./case-policy.js";
 
@@ -114,12 +114,16 @@ describe("/api/cases", () => {
 
     const early = await analyst.post(`${base}/rfis`).send({ questions: text });
     expect(early.body.error.code).toBe("invalid_case_status");
-    expect((await analyst.post(`${base}/submit`).send({ summary: text })).status).toBe(409);
+    expect(
+      (await analyst.post(`${base}/submit`).send({ version: new Date().toISOString() })).status,
+    ).toBe(409);
 
     await analyst.post(`${base}/start`);
     expect((await analyst.post(`${base}/start`)).status).toBe(409);
     await analyst.post(`${base}/rfis`).send({ questions: text });
-    expect((await analyst.post(`${base}/submit`).send({ summary: text })).status).toBe(409);
+    expect(
+      (await analyst.post(`${base}/submit`).send({ version: new Date().toISOString() })).status,
+    ).toBe(409);
     expect((await analyst.post(`${base}/rfis`).send({ questions: text })).status).toBe(409);
   });
 
@@ -146,9 +150,7 @@ describe("/api/cases", () => {
     expect(closed.body).toMatchObject({ status: "in_progress", rfiStage: null });
     expect(closed.body.rfis[0]).toMatchObject({ outcome: "no_response", stage: "closed" });
 
-    const submitted = await analyst.post(`/api/cases/${caseId}/submit`).send({ summary: text });
-    expect(submitted.body.status).toBe("pending_qa");
-    expect(submitted.body.notes.at(-1).body).toContain("Submitted to QA");
+    expect((await submitCase(analyst, caseId)).status).toBe("pending_qa");
     expect((await analyst.post(`/api/cases/${caseId}/notes`).send({ body: text })).status).toBe(
       409,
     );
@@ -166,7 +168,10 @@ describe("/api/cases", () => {
       "case.rfi_fast_forwarded",
       "case.rfi_decided",
       "case.rfi_closed",
-      "case.note_added",
+      "case.scope_saved",
+      "case.red_flag_decided",
+      "case.analysis_saved",
+      "case.decision_saved",
       "case.submitted_to_qa",
     ]);
   });
@@ -203,7 +208,7 @@ describe("/api/cases", () => {
       [`${root}/start`, {}],
       [`${root}/alerts`, { alertIds: [1] }],
       [`${root}/notes`, { body: text }],
-      [`${root}/submit`, { summary: text }],
+      [`${root}/submit`, { version: new Date().toISOString() }],
       [`${root}/rfis`, { questions: text }],
       [`${base}/reminders`, { reminder: "first" }],
       [`${base}/response`, { response: text }],
@@ -251,7 +256,7 @@ describe("/api/cases", () => {
     const lateAlert = () => analyst.get(`/api/alerts/${late}`);
     expect((await lateAlert()).body.customerCase).toMatchObject({ acceptsAlerts: true });
     await analyst.post(`${root}/start`);
-    await analyst.post(`${root}/submit`).send({ summary: text });
+    await submitCase(analyst, created.id);
     expect((await lateAlert()).body.customerCase).toMatchObject({ acceptsAlerts: false });
     const refused = await analyst.post(`${root}/alerts`).send({ alertIds: [late] });
     expect(refused.body.error.code).toBe("invalid_case_status");

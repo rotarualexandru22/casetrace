@@ -9,8 +9,8 @@ const ALLOWED: [CaseStatus, CaseStatus][] = [
   ["in_progress", "pending_qa"],
   ["pending_rfi", "in_progress"],
   ["pending_qa", "in_progress"],
-  ["pending_qa", "closed_no_action"],
-  ["pending_qa", "closed_sar"],
+  ["pending_qa", "closed_reviewed"],
+  ["pending_qa", "closed_escalated"],
 ];
 
 const pairs = CASE_STATUSES.flatMap((from) => CASE_STATUSES.map((to) => [from, to] as const));

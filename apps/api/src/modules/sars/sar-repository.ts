@@ -222,3 +222,12 @@ export async function findSarIdForAlert(db: DbOrTx, alertId: number): Promise<nu
     .limit(1);
   return row?.sarId ?? null;
 }
+
+// The SARs a case investigates, reduced to what a submission keeps.
+export function listCaseSarSummaries(db: DbOrTx, caseId: number) {
+  return db
+    .select({ id: sars.id, summary: sars.summary })
+    .from(sars)
+    .where(eq(sars.caseId, caseId))
+    .orderBy(asc(sars.id));
+}

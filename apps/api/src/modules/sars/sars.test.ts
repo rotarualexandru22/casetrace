@@ -10,6 +10,7 @@ import {
   openCase,
   SAR_SECTIONS,
   type Agent,
+  submitCase,
 } from "../../test/alert-flow.js";
 import { addTransactions, makeCustomer } from "../../test/factory.js";
 import { createTestApp, ROLE_EMAILS, signedInAgent, type TestApp } from "../../test/test-app.js";
@@ -284,7 +285,7 @@ describe("/api/sars", () => {
     const first = await fileSar(analyst, customerId);
     const caseId = (await analyst.post(`/api/sars/${first.id}/open-case`)).body.id;
     await analyst.post(`/api/cases/${caseId}/start`);
-    await analyst.post(`/api/cases/${caseId}/submit`).send({ summary: SAR_SECTIONS.summary });
+    await submitCase(analyst, caseId);
     const later = await fileSar(analyst, customerId);
     expect(later.customerCase).toMatchObject({ acceptsSars: false });
     const res = await analyst.post(`/api/sars/${later.id}/open-case`);

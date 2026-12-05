@@ -9,8 +9,8 @@ export const CASE_STATUSES = [
   "in_progress",
   "pending_rfi",
   "pending_qa",
-  "closed_no_action",
-  "closed_sar",
+  "closed_reviewed",
+  "closed_escalated",
 ] as const;
 export const CASE_PRIORITIES = ["low", "medium", "high"] as const;
 export const RFI_OUTCOMES = ["satisfactory", "insufficient", "no_response"] as const;
@@ -39,14 +39,18 @@ export const CASE_TEXT_MIN_LENGTH = 10;
 export const CASE_TEXT_MAX_LENGTH = 4000;
 export const MAX_ALERTS_PER_REQUEST = 50;
 
-// Free text that explains a step: long enough to mean something, bounded for storage.
-const explanationSchema = z
+// Free text bounded for storage; it may be empty.
+export const optionalTextSchema = z
   .string()
   .trim()
-  .min(CASE_TEXT_MIN_LENGTH, `Write at least ${CASE_TEXT_MIN_LENGTH} characters.`)
   .max(CASE_TEXT_MAX_LENGTH, `Write at most ${CASE_TEXT_MAX_LENGTH} characters.`)
   // PostgreSQL text cannot hold a NUL character.
   .refine((text) => !text.includes("\u0000"), "Remove unsupported characters.");
+
+// Free text that explains a step: long enough to mean something.
+export const explanationSchema = optionalTextSchema.pipe(
+  z.string().min(CASE_TEXT_MIN_LENGTH, `Write at least ${CASE_TEXT_MIN_LENGTH} characters.`),
+);
 
 const alertIdsSchema = z
   .array(z.number().int().positive())
@@ -60,7 +64,6 @@ export const changePriorityRequestSchema = z.object({
   reason: explanationSchema,
 });
 export const caseNoteRequestSchema = z.object({ body: explanationSchema });
-export const submitCaseRequestSchema = z.object({ summary: explanationSchema });
 export const sendRfiRequestSchema = z.object({ questions: explanationSchema });
 export const rfiResponseRequestSchema = z.object({ response: explanationSchema });
 export const simulateReplyRequestSchema = z.object({ reply: z.enum(SIMULATED_REPLIES) });
@@ -73,7 +76,6 @@ export const rfiDecisionRequestSchema = z.object({
 export type AddCaseAlertsRequest = z.infer<typeof addCaseAlertsRequestSchema>;
 export type ChangePriorityRequest = z.infer<typeof changePriorityRequestSchema>;
 export type CaseNoteRequest = z.infer<typeof caseNoteRequestSchema>;
-export type SubmitCaseRequest = z.infer<typeof submitCaseRequestSchema>;
 export type SendRfiRequest = z.infer<typeof sendRfiRequestSchema>;
 export type RfiResponseRequest = z.infer<typeof rfiResponseRequestSchema>;
 export type SimulateReplyRequest = z.infer<typeof simulateReplyRequestSchema>;
@@ -106,6 +108,8 @@ export const caseSummarySchema = z.object({
   slaDueAt: isoDateTimeSchema,
   daysOpen: z.number().int().min(0),
   slaBreached: z.boolean(),
+  // True while a case that QA sent back is being reworked.
+  returned: z.boolean(),
   // Stage of the RFI still awaiting a decision, if any.
   rfiStage: rfiStageSchema.nullable(),
 });

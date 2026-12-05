@@ -37,6 +37,7 @@ const ageingRow = z.object({
   sla_due_at: timestamp,
   days_open: z.coerce.number().int(),
   sla_breached: z.boolean(),
+  returned: z.boolean(),
   rfi_sent_at: optionalTimestamp,
   rfi_due_at: optionalTimestamp,
   rfi_first_reminder_at: optionalTimestamp,
@@ -48,7 +49,7 @@ export type CaseRow = z.infer<typeof ageingRow>;
 
 type CaseFilters = Partial<CaseListQuery> & { id?: number };
 
-const isOpen = sql`c.status NOT IN ('closed_no_action', 'closed_sar')`;
+const isOpen = sql`c.status NOT IN ('closed_reviewed', 'closed_escalated')`;
 
 // Optional conditions joined with AND; every value is a bind parameter.
 function where(filters: CaseFilters, userId: number, now: Date): SQL {
@@ -84,6 +85,15 @@ export function selectCaseAgeing(
              GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (${now}::timestamptz - c.opened_at)) / 86400))::int
                AS days_open,
              (${isOpen} AND c.sla_due_at < ${now}::timestamptz) AS sla_breached,
+             -- Sent back by QA and not yet submitted again.
+             (${isOpen} AND c.status <> 'pending_qa' AND COALESCE((
+               SELECT q.result = 'returned'
+               FROM case_submissions s
+               JOIN qa_reviews q ON q.submission_id = s.id
+               WHERE s.case_id = c.id
+               ORDER BY s.version DESC
+               LIMIT 1
+             ), FALSE)) AS returned,
              r.sent_at AS rfi_sent_at, r.due_at AS rfi_due_at,
              r.first_reminder_at AS rfi_first_reminder_at,
              r.final_reminder_at AS rfi_final_reminder_at,
@@ -115,6 +125,11 @@ export async function countCases(db: DbOrTx, filters: CaseFilters, userId: numbe
   return row?.total ?? 0;
 }
 
+export async function findCase(db: DbOrTx, id: number) {
+  const [row] = await db.select().from(cases).where(eq(cases.id, id));
+  return row;
+}
+
 // Locks the case row until the transaction ends, so concurrent changes are applied one at a time.
 export async function lockCase(db: DbOrTx, id: number) {
   const [row] = await db.select().from(cases).where(eq(cases.id, id)).for("update");
@@ -139,7 +154,7 @@ export async function findOpenCase(db: DbOrTx, customerId: number) {
     .where(
       and(
         eq(cases.customerId, customerId),
-        sql`${cases.status} NOT IN ('closed_no_action', 'closed_sar')`,
+        sql`${cases.status} NOT IN ('closed_reviewed', 'closed_escalated')`,
       ),
     );
   return row;
