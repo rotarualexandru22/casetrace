@@ -25,7 +25,7 @@ describe("SLA wording", () => {
   });
 
   it("stops counting once the case is closed", () => {
-    const closed = { ...item("2026-03-01T00:00:00Z"), status: "closed_sar" as const };
+    const closed = { ...item("2026-03-01T00:00:00Z"), status: "closed_escalated" as const };
     expect(slaState(closed, now).text).toBe("Closed");
   });
 });

@@ -19,8 +19,8 @@ export function CaseActions({
   user: SessionUser;
   save: SaveCase;
 }) {
-  const [form, setForm] = useState<"priority" | "submit">();
-  const close = () => setForm(undefined);
+  const [changing, setChanging] = useState(false);
+  const close = () => setChanging(false);
   const bar = useKeptFocus<HTMLDivElement>();
 
   const explain = (text: string) => <p className="text-ink-secondary">{text}</p>;
@@ -50,32 +50,13 @@ export function CaseActions({
               Start investigation
             </Button>
           )}
-          {item.status === "in_progress" && (
-            <Button variant="primary" onClick={() => setForm("submit")}>
-              Submit to QA
-            </Button>
-          )}
-          <Button onClick={() => setForm("priority")}>Change priority</Button>
+          <Button onClick={() => setChanging(true)}>Change priority</Button>
+          {item.returned &&
+            explain("QA returned this case. Their comment is under Submissions to QA.")}
+          {item.status === "in_progress" && explain("Send to QA from the decision step.")}
           {item.status === "pending_rfi" && explain("Decide the open RFI before submitting to QA.")}
         </div>
-        {form === "submit" && item.status === "in_progress" && (
-          <TextForm
-            key="submit"
-            label="Investigation summary for QA"
-            submitLabel="Send to QA"
-            note={<p className="text-xs text-ink-secondary">The case becomes read-only.</p>}
-            busy={save.isPending}
-            onCancel={close}
-            onSubmit={(summary) =>
-              save.mutate({
-                run: () => caseApi.submit(item.id, summary),
-                message: "Case submitted to QA.",
-                done: close,
-              })
-            }
-          />
-        )}
-        {form === "priority" && (
+        {changing && (
           <TextForm
             key="priority"
             label="Reason for the change"
@@ -112,6 +93,7 @@ export function CaseActions({
   return (
     <div
       ref={bar}
+      id="case-actions"
       tabIndex={-1}
       className="flex flex-col gap-2 border-b border-rule-hair bg-band px-4 py-2"
     >

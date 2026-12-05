@@ -50,6 +50,12 @@ export const WorkIcon = () => (
   </Icon>
 );
 
+export const ReviewIcon = () => (
+  <Icon>
+    <path d="M3 8.5l3.5 3.5L13 4.5" />
+  </Icon>
+);
+
 export const SunIcon = () => (
   <Icon>
     <circle cx="8" cy="8" r="3" />

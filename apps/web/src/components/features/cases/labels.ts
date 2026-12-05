@@ -5,8 +5,8 @@ export const CASE_STATUS_LABELS: Record<CaseStatus, string> = {
   in_progress: "In progress",
   pending_rfi: "Awaiting RFI",
   pending_qa: "Awaiting QA",
-  closed_no_action: "Closed: no action",
-  closed_sar: "Closed: SAR",
+  closed_reviewed: "Closed after review",
+  closed_escalated: "Closed: escalated",
 };
 
 export const PRIORITY_LABELS: Record<CasePriority, string> = {

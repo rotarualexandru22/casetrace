@@ -2,7 +2,6 @@ import type {
   AddCaseAlertsRequest,
   CaseNoteRequest,
   ChangePriorityRequest,
-  SubmitCaseRequest,
 } from "@casetrace/shared";
 import type { DbOrTx } from "../../db/client.js";
 import type { AppContext } from "../../types/app-context.js";
@@ -99,17 +98,4 @@ export function addNote(
   return changeCase(ctx, { caseId, userId, allowed: WORKABLE_STATUSES }, (tx) =>
     saveNote(tx, { caseId, authorId: userId, body }),
   );
-}
-
-// Hands the investigation to QA; the analyst's summary is kept as a note.
-export function submitToQa(
-  ctx: AppContext,
-  caseId: number,
-  userId: number,
-  { summary }: SubmitCaseRequest,
-) {
-  return changeCase(ctx, { caseId, userId, allowed: ["in_progress"] }, async (tx, current) => {
-    await saveNote(tx, { caseId, authorId: userId, body: `Submitted to QA: ${summary}` });
-    await moveCase(tx, current, "pending_qa", { actorId: userId, action: "case.submitted_to_qa" });
-  });
 }

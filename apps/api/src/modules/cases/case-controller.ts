@@ -2,22 +2,22 @@ import {
   addCaseAlertsRequestSchema,
   caseListQuerySchema,
   caseNoteRequestSchema,
+  auditQuerySchema,
   caseTransactionQuerySchema,
   changePriorityRequestSchema,
+  qaReviewRequestSchema,
   submitCaseRequestSchema,
 } from "@casetrace/shared";
 import type { RequestHandler } from "express";
 import { currentUser } from "../../middleware/require-role.js";
 import type { AppContext } from "../../types/app-context.js";
 import { parseIdParam } from "../../utils/params.js";
+import { getCaseAudit } from "../audit/audit-trail-service.js";
+import { reviewCase } from "../reviews/review-service.js";
+import { getCaseSubmissions } from "../reviews/submission-view-service.js";
+import { submitToQa } from "../reviews/submission-service.js";
 import { getCaseSars } from "../sars/sar-service.js";
-import {
-  addAlerts,
-  addNote,
-  changePriority,
-  startCase,
-  submitToQa,
-} from "./case-lifecycle-service.js";
+import { addAlerts, addNote, changePriority, startCase } from "./case-lifecycle-service.js";
 import { getCaseDetail, getCasePage, getCaseTransactions } from "./case-service.js";
 
 // Validates request input and turns service results into responses.
@@ -71,5 +71,33 @@ export function createCaseController(ctx: AppContext) {
     res.json(await submitToQa(ctx, caseId, currentUser(res).id, request));
   };
 
-  return { list, detail, transactions, sars, addCaseAlerts, start, priority, note, submit };
+  const submissions: RequestHandler = async (req, res) => {
+    res.json(await getCaseSubmissions(ctx, parseIdParam(req.params.caseId), currentUser(res)));
+  };
+
+  const review: RequestHandler = async (req, res) => {
+    const caseId = parseIdParam(req.params.caseId);
+    const request = qaReviewRequestSchema.parse(req.body);
+    res.json(await reviewCase(ctx, caseId, currentUser(res), request));
+  };
+
+  const audit: RequestHandler = async (req, res) => {
+    const caseId = parseIdParam(req.params.caseId);
+    res.json(await getCaseAudit(ctx, caseId, auditQuerySchema.parse(req.query)));
+  };
+
+  return {
+    list,
+    detail,
+    transactions,
+    sars,
+    addCaseAlerts,
+    start,
+    priority,
+    note,
+    submit,
+    submissions,
+    review,
+    audit,
+  };
 }

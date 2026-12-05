@@ -1,4 +1,4 @@
-import type { CasePriority, CaseSummary, RfiStage } from "@casetrace/shared";
+import type { CasePriority, RfiStage } from "@casetrace/shared";
 import { Badge } from "@/components/ui/Badge";
 import { PRIORITY_LABELS, RFI_STAGE_LABELS, slaState } from "./labels";
 
@@ -9,7 +9,7 @@ export function PriorityBadge({ priority }: { priority: CasePriority }) {
 }
 
 // `now` is when the data was fetched, so rendering stays pure.
-export function SlaBadge({ item, now }: { item: CaseSummary; now: number }) {
+export function SlaBadge({ item, now }: { item: Parameters<typeof slaState>[0]; now: number }) {
   const sla = slaState(item, now);
   return <Badge tone={sla.tone}>{sla.text}</Badge>;
 }

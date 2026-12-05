@@ -13,7 +13,7 @@ import { useSlow } from "@/hooks/use-slow";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/api-client";
 import { ROLE_LABELS, ROLE_SUMMARIES } from "@/lib/roles";
-import { ANALYST_HOME_PATH, HOME_PATH, safeReturnPath } from "@/lib/safe-path";
+import { ANALYST_HOME_PATH, HOME_PATH, QA_HOME_PATH, safeReturnPath } from "@/lib/safe-path";
 
 type FieldErrors = { email?: string; password?: string };
 
@@ -27,10 +27,12 @@ export function LoginForm() {
   const [visible, setVisible] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const next = params.get("next");
-  // Without a return path, analysts start at their backlog and other roles at the alert queue.
+  // Without a return path, analysts start at their backlog, QA at its queue and admins at alerts.
   const destinationFor = useCallback(
-    (role: UserRole) =>
-      next ? safeReturnPath(next) : role === "analyst" ? ANALYST_HOME_PATH : HOME_PATH,
+    (role: UserRole) => {
+      if (next) return safeReturnPath(next);
+      return { analyst: ANALYST_HOME_PATH, qa: QA_HOME_PATH, admin: HOME_PATH }[role];
+    },
     [next],
   );
 

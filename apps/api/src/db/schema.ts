@@ -4,6 +4,7 @@ import {
   boolean,
   char,
   check,
+  date,
   index,
   jsonb,
   numeric,
@@ -70,9 +71,16 @@ export const caseStatus = pgEnum("case_status", [
   "in_progress",
   "pending_rfi",
   "pending_qa",
-  "closed_no_action",
-  "closed_sar",
+  "closed_reviewed",
+  "closed_escalated",
 ]);
+export const investigationOutcome = pgEnum("investigation_outcome", [
+  "close_after_review",
+  "escalate",
+]);
+export const redFlagOrigin = pgEnum("red_flag_origin", ["suggested", "manual"]);
+export const redFlagDecision = pgEnum("red_flag_decision", ["confirmed", "dismissed"]);
+export const qaResult = pgEnum("qa_result", ["approved", "returned"]);
 export const casePriority = pgEnum("case_priority", ["low", "medium", "high"]);
 export const rfiOutcome = pgEnum("rfi_outcome", ["satisfactory", "insufficient", "no_response"]);
 export const sarSource = pgEnum("sar_source", [
@@ -386,7 +394,7 @@ export const cases = pgTable(
     // A customer has at most one case that is not closed.
     uniqueIndex("cases_one_open_per_customer")
       .on(t.customerId)
-      .where(sql`${t.status} NOT IN ('closed_no_action', 'closed_sar')`),
+      .where(sql`${t.status} NOT IN ('closed_reviewed', 'closed_escalated')`),
     index("cases_customer_id_idx").on(t.customerId),
     index("cases_assignee_id_idx").on(t.assigneeId),
     index("cases_status_sla_idx").on(t.status, t.slaDueAt),
@@ -538,5 +546,96 @@ export const sarAlerts = pgTable(
   (t) => [
     primaryKey({ name: "sar_alerts_pkey", columns: [t.sarId, t.alertId] }),
     index("sar_alerts_alert_id_idx").on(t.alertId),
+  ],
+);
+
+// The owner's working investigation of a case, saved step by step.
+export const caseInvestigations = pgTable(
+  "case_investigations",
+  {
+    caseId: bigint({ mode: "number" })
+      .primaryKey()
+      .references(() => cases.id),
+    sarSummary: text().notNull().default(""),
+    periodFrom: date(),
+    periodTo: date(),
+    analysis: text().notNull().default(""),
+    outcome: investigationOutcome(),
+    rationale: text().notNull().default(""),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "case_investigations_period",
+      sql`num_nonnulls(${t.periodFrom}, ${t.periodTo}) IN (0, 2) AND ${t.periodFrom} <= ${t.periodTo}`,
+    ),
+  ],
+);
+
+// A red flag the owner confirmed or dismissed; undecided suggestions are never stored.
+export const caseRedFlags = pgTable(
+  "case_red_flags",
+  {
+    caseId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => cases.id),
+    code: text().notNull(),
+    origin: redFlagOrigin().notNull(),
+    decision: redFlagDecision().notNull(),
+    // What the check had found when the flag was decided.
+    evidence: text(),
+    decidedById: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    decidedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: "case_red_flags_pkey", columns: [t.caseId, t.code] })],
+);
+
+// Each submission to QA as it was sent; a trigger rejects UPDATE and DELETE.
+export const caseSubmissions = pgTable(
+  "case_submissions",
+  {
+    id: id(),
+    caseId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => cases.id),
+    version: smallint().notNull(),
+    submittedById: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    submittedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    outcome: investigationOutcome().notNull(),
+    snapshot: jsonb().notNull(),
+  },
+  (t) => [
+    unique("case_submissions_case_version_key").on(t.caseId, t.version),
+    check("case_submissions_version_positive", sql`${t.version} > 0`),
+  ],
+);
+
+// One QA decision per submission, as read-only as the submission itself.
+export const qaReviews = pgTable(
+  "qa_reviews",
+  {
+    id: id(),
+    submissionId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => caseSubmissions.id),
+    reviewerId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    result: qaResult().notNull(),
+    checklist: jsonb().notNull(),
+    reasons: text().array().notNull(),
+    comment: text().notNull(),
+    reviewedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("qa_reviews_submission_key").on(t.submissionId),
+    check(
+      "qa_reviews_return_explained",
+      sql`${t.result} = 'approved' OR (cardinality(${t.reasons}) > 0 AND ${t.comment} <> '')`,
+    ),
   ],
 );

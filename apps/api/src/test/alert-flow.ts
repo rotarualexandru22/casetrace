@@ -1,4 +1,4 @@
-import type { CaseDetail, SarDetail } from "@casetrace/shared";
+import type { CaseDetail, Investigation, InvestigationOutcome, SarDetail } from "@casetrace/shared";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import type { DbOrTx } from "../db/client.js";
@@ -94,6 +94,40 @@ export async function fileSar(
 export async function openCase(who: Agent, customerId: number, alertIds: number[]) {
   const sar = await fileSar(who, customerId, { alertIds });
   const res = await who.post(`/api/sars/${sar.id}/open-case`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return res.body as CaseDetail;
+}
+
+export const REVIEW_PERIOD = { periodFrom: "2026-09-01", periodTo: "2026-09-30" };
+
+// Completes all four investigation steps of a started case and returns the investigation.
+export async function investigate(
+  who: Agent,
+  caseId: number,
+  outcome: InvestigationOutcome = "close_after_review",
+) {
+  const url = `/api/cases/${caseId}/investigation`;
+  let version: string | null = (await who.get(url)).body.version;
+  const put = async (step: string, body: object) => {
+    const res = await who.put(`${url}/${step}`).send(body);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    version = res.body.version;
+    return res.body as Investigation;
+  };
+  await put("scope", { version, sarSummary: SAR_SECTIONS.summary, ...REVIEW_PERIOD });
+  await put("red-flags/no_economic_purpose", { decision: "confirmed" });
+  await put("analysis", { version, analysis: "Cash arrives in regular amounts and stays." });
+  return put("decision", {
+    version,
+    outcome,
+    rationale: "The evidence in the period supports this outcome.",
+  });
+}
+
+// Investigates a started case and sends it to QA.
+export async function submitCase(who: Agent, caseId: number, outcome?: InvestigationOutcome) {
+  const { version } = await investigate(who, caseId, outcome);
+  const res = await who.post(`/api/cases/${caseId}/submit`).send({ version });
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return res.body as CaseDetail;
 }

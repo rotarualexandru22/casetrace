@@ -2,6 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { InvestigationSection } from "@/components/features/investigation/InvestigationSection";
+import { CaseSubmissions } from "@/components/features/qa/CaseSubmissions";
 import { RfiSection } from "@/components/features/rfis/RfiSection";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ServerNotice } from "@/components/layout/ServerNotice";
@@ -15,6 +17,7 @@ import { ApiError } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
 import { CaseActions } from "./CaseActions";
 import { CaseAlerts } from "./CaseAlerts";
+import { CaseAudit } from "./CaseAudit";
 import { PriorityBadge, SlaBadge } from "./CaseBadges";
 import { CaseNotes } from "./CaseNotes";
 import { CaseProfile } from "./CaseProfile";
@@ -89,10 +92,13 @@ export function CaseView({ caseId }: { caseId: number }) {
         <div className="grid xl:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 xl:order-1">
             <CaseSars caseId={item.id} />
+            {canWork && item.status !== "open" && <InvestigationSection item={item} save={save} />}
+            <CaseSubmissions item={item} user={user} save={save} />
             <CaseAlerts alerts={item.alerts} user={user} />
             <RfiSection item={item} canWork={canWork} save={save} />
             <CaseNotes item={item} canWrite={canWork} save={save} />
             <CaseTimeline caseId={item.id} />
+            <CaseAudit caseId={item.id} />
           </div>
           <aside
             aria-label="Subject"

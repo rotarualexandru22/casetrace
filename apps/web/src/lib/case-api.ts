@@ -1,10 +1,14 @@
 import {
+  auditEntrySchema,
   caseDetailSchema,
+  caseSubmissionsSchema,
   caseSummarySchema,
   caseTransactionSchema,
   paginatedSchema,
+  reviewQueueItemSchema,
   rfiActivitySchema,
   type ChangePriorityRequest,
+  type QaReviewRequest,
   type RfiDecisionRequest,
   type RfiReminderRequest,
   type SimulateReplyRequest,
@@ -13,6 +17,8 @@ import { apiRequest } from "./api-client";
 
 const casePageSchema = paginatedSchema(caseSummarySchema);
 const timelineSchema = paginatedSchema(caseTransactionSchema);
+const reviewQueueSchema = paginatedSchema(reviewQueueItemSchema);
+const auditSchema = paginatedSchema(auditEntrySchema);
 
 // Every case change answers with the case as it now stands.
 const post = (path: string, body?: unknown) =>
@@ -28,7 +34,11 @@ export const caseApi = {
   start: (id: number) => post(`/${id}/start`),
   changePriority: (id: number, body: ChangePriorityRequest) => post(`/${id}/priority`, body),
   addNote: (id: number, body: string) => post(`/${id}/notes`, { body }),
-  submit: (id: number, summary: string) => post(`/${id}/submit`, { summary }),
+  submit: (id: number, version: string) => post(`/${id}/submit`, { version }),
+  review: (id: number, body: QaReviewRequest) => post(`/${id}/review`, body),
+  submissions: (id: number) => apiRequest(`/api/cases/${id}/submissions`, caseSubmissionsSchema),
+  reviewQueue: (query: string) => apiRequest(`/api/reviews?${query}`, reviewQueueSchema),
+  audit: (id: number, query: string) => apiRequest(`/api/cases/${id}/audit?${query}`, auditSchema),
   sendRfi: (id: number, questions: string) => post(`/${id}/rfis`, { questions }),
   remind: (id: number, rfiId: number, body: RfiReminderRequest) =>
     post(`/${id}/rfis/${rfiId}/reminders`, body),

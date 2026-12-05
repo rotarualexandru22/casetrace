@@ -6,9 +6,9 @@ export const CASE_TRANSITIONS: Record<CaseStatus, readonly CaseStatus[]> = {
   open: ["in_progress"],
   in_progress: ["pending_rfi", "pending_qa"],
   pending_rfi: ["in_progress"],
-  pending_qa: ["in_progress", "closed_no_action", "closed_sar"],
-  closed_no_action: [],
-  closed_sar: [],
+  pending_qa: ["in_progress", "closed_reviewed", "closed_escalated"],
+  closed_reviewed: [],
+  closed_escalated: [],
 };
 
 // Statuses in which the owner is still investigating and may change the case.

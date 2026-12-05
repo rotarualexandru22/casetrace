@@ -20,16 +20,19 @@ export function useCaseChange(caseId: number) {
     mutationFn: ({ run }: CaseChange) => run(),
     onSuccess: (detail, { message, done }) => {
       client.setQueryData(["case", detail.id], detail);
-      for (const queryKey of [["cases"], ["alerts"], ["alert"], ["rfi-activity", detail.id]]) {
-        void client.invalidateQueries({ queryKey });
-      }
+      const stale = [["cases"], ["alerts"], ["alert"], ["reviews"], ["rfi-activity", detail.id]];
+      for (const key of ["investigation", "submissions", "case-audit"])
+        stale.push([key, detail.id]);
+      for (const queryKey of stale) void client.invalidateQueries({ queryKey });
       notify(message);
       done?.();
     },
     // Someone or something else may have changed the case first; show its current state.
     onError: (error) => {
       notify(error.message, "error");
-      void client.invalidateQueries({ queryKey: ["case", caseId] });
+      for (const key of ["case", "investigation", "submissions"]) {
+        void client.invalidateQueries({ queryKey: [key, caseId] });
+      }
     },
   });
 }
