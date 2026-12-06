@@ -4,10 +4,19 @@ import { clampScore, customerFilter, decimal, euros, idList, queryRows } from ".
 import { defineRule } from "../types.js";
 
 const paramsSchema = z.object({
-  minDistinctSenders: z.number().int().min(2),
-  windowDays: z.number().int().min(1).max(31),
-  // Payments from these counterparty types count; businesses paying invoices are normal.
-  senderTypes: z.array(z.enum(["individual", "business"])).min(1),
+  minDistinctSenders: z.number().int().min(2).max(100).meta({
+    title: "Distinct senders needed",
+    unit: "count",
+    description: "Different senders within the window that raise an alert.",
+  }),
+  windowDays: z.number().int().min(1).max(31).meta({ title: "Window", unit: "days" }),
+  senderTypes: z
+    .array(z.enum(["individual", "business"]))
+    .min(1)
+    .meta({
+      title: "Sender types",
+      description: "Senders that count; businesses paying invoices are normal.",
+    }),
 });
 
 type Params = z.infer<typeof paramsSchema>;

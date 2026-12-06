@@ -10,7 +10,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 export const ROLE_SUMMARIES: Record<UserRole, string> = {
   analyst: "Triages alerts, writes SARs, investigates cases and submits them to QA.",
   qa: "Reviews submitted cases, approves or returns them, and reads the evidence.",
-  admin: "Records referrals, assigns SARs and reads alerts and cases.",
+  admin: "Tunes and backtests rules, records referrals, assigns SARs, reads alerts and cases.",
 };
 
 export const canTriage = (role: UserRole) => role === "analyst";

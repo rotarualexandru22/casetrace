@@ -1,9 +1,14 @@
 import { errorResponseSchema } from "@casetrace/shared";
-import type { z } from "zod";
+import { z } from "zod";
+
+const fieldErrorsSchema = z.record(z.string(), z.array(z.string()));
 
 export const SESSION_ENDED_EVENT = "ct:session-ended";
 // Waits between repeats while another tab's new cookies are still on their way.
 const PARALLEL_REFRESH_WAITS_MS = [600, 1500, 3000];
+
+// Messages per field from a validation error, e.g. { minDeposits: ["Too small"] }.
+export type FieldErrors = Record<string, string[]>;
 
 export class ApiError extends Error {
   constructor(
@@ -11,6 +16,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly fieldErrors: FieldErrors = {},
   ) {
     super(message);
     this.name = "ApiError";
@@ -29,7 +35,9 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 async function toError(response: Response): Promise<ApiError> {
   const body = errorResponseSchema.safeParse(await response.json().catch(() => null));
   if (body.success) {
-    return new ApiError(response.status, body.data.error.code, body.data.error.message);
+    const details = fieldErrorsSchema.safeParse(body.data.error.details);
+    const { code, message } = body.data.error;
+    return new ApiError(response.status, code, message, details.success ? details.data : {});
   }
   return new ApiError(response.status, "unavailable", "The server is not available right now.");
 }

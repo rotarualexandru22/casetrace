@@ -38,3 +38,34 @@ export function loginRateLimiter(limitPerAccount: number, proxySecret?: string):
     }),
   ];
 }
+
+// Caps a costly signed-in action per account (and per IP as a backstop), within one minute.
+export function accountRateLimiter(
+  limitPerMinute: number,
+  message: string,
+  proxySecret?: string,
+): RequestHandler[] {
+  const common: Partial<Options> = {
+    windowMs: 60 * 1000,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      const body: ErrorResponse = { error: { code: "rate_limited", message } };
+      res.status(429).json(body);
+    },
+  };
+  const ipKey = (req: Request) => ipKeyGenerator(clientIp(req, proxySecret));
+  return [
+    rateLimit({ ...common, limit: limitPerMinute * IP_LIMIT_MULTIPLIER, keyGenerator: ipKey }),
+    rateLimit({
+      ...common,
+      limit: limitPerMinute,
+      keyGenerator: (req, res) => {
+        const user: unknown = res.locals.user;
+        return typeof user === "object" && user !== null && "id" in user
+          ? `user:${String(user.id)}`
+          : ipKey(req);
+      },
+    }),
+  ];
+}
