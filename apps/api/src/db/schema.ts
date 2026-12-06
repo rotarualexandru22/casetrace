@@ -293,6 +293,26 @@ export const rules = pgTable(
   ],
 );
 
+// Every parameter set a rule has had, written once; a trigger rejects UPDATE and DELETE.
+export const ruleVersions = pgTable(
+  "rule_versions",
+  {
+    ruleId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => rules.id),
+    version: smallint().notNull(),
+    params: jsonb().notNull(),
+    reason: text().notNull(),
+    // Empty for the parameters a rule was created with.
+    changedById: bigint({ mode: "number" }).references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "rule_versions_pkey", columns: [t.ruleId, t.version] }),
+    check("rule_versions_version_positive", sql`${t.version} > 0`),
+  ],
+);
+
 // One execution of the engine over a time window.
 export const ruleRuns = pgTable(
   "rule_runs",
