@@ -4,12 +4,24 @@ import { clampScore, customerFilter, decimal, euros, idList, queryRows } from ".
 import { defineRule } from "../types.js";
 
 const paramsSchema = z.object({
-  minQuarterlyInflowEur: z.number().positive(),
-  // Share of outgoing money that must go to counterparties outside the customer's country.
-  minForeignOutflowShare: z.number().gt(0).max(1),
-  // Payroll (to individuals), utilities and taxes allowed before the company counts as operating.
-  maxOperatingPayments: z.number().int().min(0),
-  evidenceTransactions: z.number().int().min(1).max(50),
+  minQuarterlyInflowEur: z.number().min(1_000).max(100_000_000).meta({
+    title: "Smallest quarterly inflow",
+    unit: "EUR",
+  }),
+  minForeignOutflowShare: z.number().gt(0).max(1).meta({
+    title: "Foreign share of outflows",
+    unit: "share",
+    description: "Share of outgoing money that must go outside the customer's country.",
+  }),
+  maxOperatingPayments: z.number().int().min(0).max(100).meta({
+    title: "Operating payments allowed",
+    unit: "count",
+    description: "Payroll, utilities and taxes allowed before the company counts as operating.",
+  }),
+  evidenceTransactions: z.number().int().min(1).max(50).meta({
+    title: "Evidence transactions",
+    unit: "count",
+  }),
 });
 
 type Params = z.infer<typeof paramsSchema>;

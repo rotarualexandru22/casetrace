@@ -4,14 +4,27 @@ import { clampScore, customerFilter, decimal, euros, idList, queryRows } from ".
 import { defineRule } from "../types.js";
 
 const paramsSchema = z.object({
-  minInflowEur: z.number().positive(),
-  // Share of the inflow that must leave the account again within the window.
-  minOutflowRatio: z.number().gt(0).max(1),
-  windowHours: z.number().int().min(1).max(168),
-  // How many pass-through events within eventWindowDays raise an alert.
-  minEvents: z.number().int().min(1),
-  eventWindowDays: z.number().int().min(1).max(366),
-  customerTypes: z.array(z.enum(["individual", "business"])).min(1),
+  minInflowEur: z.number().min(100).max(1_000_000).meta({
+    title: "Smallest inflow",
+    unit: "EUR",
+    description: "Inflows below this amount are not checked.",
+  }),
+  minOutflowRatio: z.number().min(0.5).max(1).meta({
+    title: "Share passed on",
+    unit: "share",
+    description: "Share of the inflow that must leave the account again within the window.",
+  }),
+  windowHours: z.number().int().min(1).max(168).meta({ title: "Pass-on window", unit: "hours" }),
+  minEvents: z.number().int().min(1).max(20).meta({
+    title: "Events needed",
+    unit: "count",
+    description: "Pass-through events within the event window that raise an alert.",
+  }),
+  eventWindowDays: z.number().int().min(1).max(366).meta({ title: "Event window", unit: "days" }),
+  customerTypes: z
+    .array(z.enum(["individual", "business"]))
+    .min(1)
+    .meta({ title: "Customer types", description: "Customers the rule checks." }),
 });
 
 type Params = z.infer<typeof paramsSchema>;

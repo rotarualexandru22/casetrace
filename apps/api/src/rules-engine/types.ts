@@ -44,6 +44,7 @@ export interface RegisteredRule {
   severity: RuleSeverity;
   description: string;
   defaultParams: unknown;
+  paramsSchema: z.ZodType;
   run: (db: DbOrTx, window: DetectionWindow, rawParams: unknown) => Promise<RuleHit[]>;
   parseParams: (rawParams: unknown) => unknown;
 }
@@ -58,6 +59,7 @@ export function defineRule<P>(definition: RuleDefinition<P>): RegisteredRule {
     severity: definition.severity,
     description: definition.description,
     defaultParams: definition.defaultParams,
+    paramsSchema: definition.paramsSchema,
     parseParams,
     run: (db, window, rawParams) => definition.detect(db, window, parseParams(rawParams)),
   };

@@ -4,11 +4,21 @@ import { clampScore, customerFilter, decimal, euros, idList, queryRows } from ".
 import { defineRule } from "../types.js";
 
 const paramsSchema = z.object({
-  // Alert when a month's turnover exceeds this multiple of the declared monthly volume.
-  multiplier: z.number().gt(1),
-  minTurnoverEur: z.number().min(0),
-  // How many of the month's largest transactions are attached as evidence.
-  evidenceTransactions: z.number().int().min(1).max(50),
+  multiplier: z.number().gt(1).max(20).meta({
+    title: "Multiple of declared volume",
+    unit: "times",
+    description: "A month's turnover above this multiple of the declared monthly volume alerts.",
+  }),
+  minTurnoverEur: z.number().min(0).max(10_000_000).meta({
+    title: "Smallest monthly turnover",
+    unit: "EUR",
+    description: "Months below this turnover never alert.",
+  }),
+  evidenceTransactions: z.number().int().min(1).max(50).meta({
+    title: "Evidence transactions",
+    unit: "count",
+    description: "How many of the month's largest transactions are attached to the alert.",
+  }),
 });
 
 type Params = z.infer<typeof paramsSchema>;

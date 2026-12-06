@@ -6,13 +6,23 @@ import { defineRule } from "../types.js";
 const countryCode = z.string().regex(/^[A-Z]{2}$/);
 
 const paramsSchema = z.object({
-  // Highest-risk list (FATF call for action); any exposure is significant.
-  callForAction: z.array(countryCode),
-  // FATF increased monitoring ("grey list"); exposure is weighted lower.
-  increasedMonitoring: z.array(countryCode),
-  // Date of the FATF publication the lists were copied from.
-  listsAsOf: z.iso.date(),
-  minAmountEur: z.number().min(0),
+  callForAction: z.array(countryCode).max(60).meta({
+    title: "Call for action",
+    description: "FATF highest-risk list, as country codes; any exposure is significant.",
+  }),
+  increasedMonitoring: z.array(countryCode).max(60).meta({
+    title: "Increased monitoring",
+    description: "FATF grey list, as country codes; exposure is weighted lower.",
+  }),
+  listsAsOf: z.iso.date().meta({
+    title: "Lists as of",
+    description: "Date of the FATF publication the lists were copied from.",
+  }),
+  minAmountEur: z.number().min(0).max(1_000_000).meta({
+    title: "Smallest payment",
+    unit: "EUR",
+    description: "Payments below this amount are ignored.",
+  }),
 });
 
 type Params = z.infer<typeof paramsSchema>;

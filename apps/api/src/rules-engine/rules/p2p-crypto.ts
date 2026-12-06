@@ -12,14 +12,26 @@ import {
 import { defineRule } from "../types.js";
 
 const paramsSchema = z.object({
-  // Payment references that point to crypto trading; matched as whole words, case-insensitive.
-  keywords: z.array(z.string().min(2).max(30)).min(1),
-  // Only small payments count; larger ones are not typical of P2P trading.
-  maxPaymentEur: z.number().positive(),
-  minPayments: z.number().int().min(2),
-  windowDays: z.number().int().min(1).max(31),
-  // How long after the last P2P payment an exchange transfer still belongs to the episode.
-  followUpDays: z.number().int().min(0).max(31),
+  keywords: z.array(z.string().min(2).max(30)).min(1).max(20).meta({
+    title: "Reference keywords",
+    description: "Words in payment references that point to crypto trading; whole words, any case.",
+  }),
+  maxPaymentEur: z.number().min(10).max(100_000).meta({
+    title: "Largest payment counted",
+    unit: "EUR",
+    description: "Larger payments are not typical of P2P trading.",
+  }),
+  minPayments: z.number().int().min(2).max(100).meta({
+    title: "Payments needed",
+    unit: "count",
+    description: "P2P payments within the window that raise an alert.",
+  }),
+  windowDays: z.number().int().min(1).max(31).meta({ title: "Window", unit: "days" }),
+  followUpDays: z.number().int().min(0).max(31).meta({
+    title: "Exchange follow-up",
+    unit: "days",
+    description: "How long after the last payment a transfer to an exchange still counts.",
+  }),
 });
 
 type Params = z.infer<typeof paramsSchema>;
