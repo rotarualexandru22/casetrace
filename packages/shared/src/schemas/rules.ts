@@ -53,7 +53,6 @@ export type RuleVersion = z.infer<typeof ruleVersionSchema>;
 export const ruleDetailSchema = ruleSchema.extend({
   defaultParams: z.record(z.string(), z.unknown()),
   fields: z.array(ruleParamFieldSchema),
-  updatedAt: isoDateTimeSchema,
   // Newest first.
   versions: z.array(ruleVersionSchema),
 });

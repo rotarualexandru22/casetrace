@@ -4,7 +4,7 @@ import { clampScore, customerFilter, decimal, euros, idList, queryRows } from ".
 import { defineRule } from "../types.js";
 
 const paramsSchema = z.object({
-  minQuarterlyInflowEur: z.number().min(1_000).max(100_000_000).meta({
+  minQuarterlyInflowEur: z.number().int().min(1_000).max(100_000_000).meta({
     title: "Smallest quarterly inflow",
     unit: "EUR",
   }),

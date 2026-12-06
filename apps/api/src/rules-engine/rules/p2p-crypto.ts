@@ -16,7 +16,7 @@ const paramsSchema = z.object({
     title: "Reference keywords",
     description: "Words in payment references that point to crypto trading; whole words, any case.",
   }),
-  maxPaymentEur: z.number().min(10).max(100_000).meta({
+  maxPaymentEur: z.number().int().min(10).max(100_000).meta({
     title: "Largest payment counted",
     unit: "EUR",
     description: "Larger payments are not typical of P2P trading.",

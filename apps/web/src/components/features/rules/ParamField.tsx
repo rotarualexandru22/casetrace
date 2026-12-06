@@ -4,7 +4,14 @@ import type { RuleParamField } from "@casetrace/shared";
 import { capitalize } from "@/components/features/alerts/labels";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
-import { describeRange, formatParam, splitList, unitLabel, type FormValue } from "@/lib/rule-form";
+import {
+  describeRange,
+  formatParam,
+  parseDecimal,
+  splitList,
+  unitLabel,
+  type FormValue,
+} from "@/lib/rule-form";
 
 const OPTION_LABELS: Record<string, string> = { p2p: "P2P" };
 
@@ -39,11 +46,7 @@ export function ParamField({
   if (field.kind === "choices") {
     const picked = Array.isArray(value) ? value : [];
     return (
-      <fieldset
-        className="flex min-w-0 flex-col gap-1"
-        aria-describedby={`${id}-note`}
-        aria-invalid={error ? true : undefined}
-      >
+      <fieldset className="flex min-w-0 flex-col gap-1" aria-describedby={`${id}-note`}>
         <legend className="text-xs font-semibold text-ink-secondary">{field.title}</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {field.options.map((option) => (
@@ -52,14 +55,15 @@ export function ParamField({
                 type="checkbox"
                 className="size-4 accent-accent"
                 checked={picked.includes(option)}
+                aria-invalid={error ? true : undefined}
                 disabled={disabled}
-                onChange={(event) =>
-                  onChange(
-                    event.target.checked
-                      ? [...picked, option]
-                      : picked.filter((item) => item !== option),
-                  )
-                }
+                onChange={(event) => {
+                  // Picks stay in the options' order, so ticking again is not a new value.
+                  const next = new Set(picked);
+                  if (event.target.checked) next.add(option);
+                  else next.delete(option);
+                  onChange(field.options.filter((item) => next.has(item)));
+                }}
               />
               {OPTION_LABELS[option] ?? capitalize(option)}
             </label>
@@ -104,7 +108,7 @@ export function ParamField({
 
 // The form value as it would be sent, so "3" and 3 compare equal with the value in use.
 function valueAsParam(field: RuleParamField, value: FormValue): unknown {
-  if (field.kind === "number") return Number(value);
+  if (field.kind === "number") return parseDecimal(String(value));
   if (field.kind === "list") return splitList(String(value));
   return value;
 }

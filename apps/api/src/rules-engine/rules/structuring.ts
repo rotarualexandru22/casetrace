@@ -4,7 +4,7 @@ import { clampScore, customerFilter, decimal, euros, idList, queryRows } from ".
 import { defineRule } from "../types.js";
 
 const paramsSchema = z.object({
-  thresholdEur: z.number().min(1_000).max(100_000).meta({
+  thresholdEur: z.number().int().min(1_000).max(100_000).meta({
     title: "Reporting threshold",
     unit: "EUR",
     description: "Deposits at or above this amount are not structuring candidates.",

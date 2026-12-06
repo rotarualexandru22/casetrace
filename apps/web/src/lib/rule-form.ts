@@ -25,6 +25,12 @@ export function splitList(text: string): string[] {
     .filter(Boolean);
 }
 
+// A plain decimal such as "10,000" or "0.9"; hex, exponents and other text are refused.
+export function parseDecimal(text: string): number | null {
+  const plain = text.trim().replace(/[,\s]/g, "");
+  return /^-?\d+(\.\d+)?$/.test(plain) ? Number(plain) : null;
+}
+
 // Stored params as form values; lists are edited as comma-separated text.
 export function toFormValues(
   fields: RuleParamField[],
@@ -62,9 +68,8 @@ export function toParams(
         .map((item) => item.trim())
         .filter(Boolean);
     } else if (field.kind === "number") {
-      const text = String(value ?? "").trim();
-      const number = Number(text);
-      if (text === "" || !Number.isFinite(number)) errors[field.key] = "Enter a number.";
+      const number = parseDecimal(String(value ?? ""));
+      if (number === null) errors[field.key] = "Enter a number, such as 9500 or 0.9.";
       else params[field.key] = number;
     } else {
       params[field.key] = String(value ?? "").trim();

@@ -44,6 +44,7 @@ export async function ensureRules(db: DbOrTx): Promise<void> {
     SELECT r.id, r.version, r.params, 'Default parameters.'
     FROM rules r
     WHERE NOT EXISTS (SELECT 1 FROM rule_versions v WHERE v.rule_id = r.id)
+    ON CONFLICT (rule_id, version) DO NOTHING
   `);
 }
 

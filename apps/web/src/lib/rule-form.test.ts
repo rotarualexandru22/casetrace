@@ -1,6 +1,13 @@
 import type { RuleParamField } from "@casetrace/shared";
 import { describe, expect, it } from "vitest";
-import { changedParams, describeRange, splitList, toFormValues, toParams } from "./rule-form";
+import {
+  changedParams,
+  describeRange,
+  parseDecimal,
+  splitList,
+  toFormValues,
+  toParams,
+} from "./rule-form";
 
 const fields: RuleParamField[] = [
   {
@@ -44,6 +51,14 @@ describe("rule form values", () => {
     const { errors } = toParams(fields, values);
     expect(Object.keys(errors).sort()).toEqual(["minDeposits", "thresholdEur"]);
     expect(toParams(fields, { ...values, thresholdEur: "5", minDeposits: "1" }).errors).toEqual({});
+  });
+
+  it("reads plain decimals with thousands separators and refuses anything else", () => {
+    expect(parseDecimal(" 10,000 ")).toBe(10000);
+    expect(parseDecimal("0.9")).toBe(0.9);
+    for (const text of ["0x10", "1e3", "", "12abc", "Infinity"]) {
+      expect(parseDecimal(text)).toBeNull();
+    }
   });
 
   it("splits lists on commas and lines and drops blanks", () => {

@@ -18,7 +18,7 @@ const paramsSchema = z.object({
     title: "Lists as of",
     description: "Date of the FATF publication the lists were copied from.",
   }),
-  minAmountEur: z.number().min(0).max(1_000_000).meta({
+  minAmountEur: z.number().int().min(0).max(1_000_000).meta({
     title: "Smallest payment",
     unit: "EUR",
     description: "Payments below this amount are ignored.",

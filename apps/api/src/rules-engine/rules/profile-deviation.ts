@@ -9,7 +9,7 @@ const paramsSchema = z.object({
     unit: "times",
     description: "A month's turnover above this multiple of the declared monthly volume alerts.",
   }),
-  minTurnoverEur: z.number().min(0).max(10_000_000).meta({
+  minTurnoverEur: z.number().int().min(0).max(10_000_000).meta({
     title: "Smallest monthly turnover",
     unit: "EUR",
     description: "Months below this turnover never alert.",

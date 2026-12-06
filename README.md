@@ -223,7 +223,7 @@ On the synthetic dataset every injected customer is caught by the rule for its t
 
 ### Tuning and backtesting
 
-Admins change a rule's parameters on its page. The form is generated from the rule's own Zod schema (exported as JSON Schema), so it shows the same bounds the API enforces. Saving needs the version the admin started from (a stale one returns `409`) and a reason; it writes the next version to an append-only history and the audit log. New alerts carry the version that raised them; existing alerts and decided red flags never change. Saving does not run the engine.
+Admins change a rule's parameters on its page. The form is generated from the rule's own Zod schema (exported as JSON Schema), so it shows the same bounds the API enforces. Saving needs the version the admin started from (a stale one returns `409`) and a reason; it writes the next version to an append-only history and the audit log. New alerts carry the version that raised them; existing alerts and decided red flags never change. Saving does not run the engine. Saves and dry runs are limited to 20 a minute per account, because the demo admin account is public.
 
 A dry run executes the rule with the stored and the proposed parameters over the synthetic year inside a read-only transaction, one at a time, and compares the hits with the hidden labels per customer: true positives (labelled with the rule's typology), other typology, false positives (no label), precision ((true + other) / flagged) and recall (true / labelled). It also counts the hits whose dedupe key is new, i.e. the alerts a real run would add. Only these totals leave the database, and only for admins.
 

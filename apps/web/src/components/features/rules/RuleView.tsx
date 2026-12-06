@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  RULE_CHANGE_REASON_MAX_LENGTH,
   RULE_CHANGE_REASON_MIN_LENGTH,
   type DryRunResult as Result,
   type RuleDetail,
@@ -39,6 +40,9 @@ export function RuleView({ code }: { code: string }) {
     queryKey: ruleKey(code),
     queryFn: () => ruleApi.detail(code),
     refetchOnMount: "always",
+    // A refetch after another admin's save would remount the editor and drop unsaved edits;
+    // the version check on save reports that case instead.
+    refetchOnWindowFocus: false,
   });
   const slow = useSlow(query.isFetching);
   const rule = query.data;
@@ -216,6 +220,8 @@ function RuleEditor({ rule, onReload }: { rule: RuleDetail; onReload: () => void
             label="Reason for the change"
             rows={2}
             value={reason}
+            maxLength={RULE_CHANGE_REASON_MAX_LENGTH}
+            error={save.error instanceof ApiError ? save.error.fieldErrors.reason?.[0] : undefined}
             hint={`At least ${RULE_CHANGE_REASON_MIN_LENGTH} characters. Kept in the version history and the audit trail.`}
             disabled={save.isPending}
             onChange={(event) => setReason(event.target.value)}

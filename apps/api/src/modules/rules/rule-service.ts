@@ -31,6 +31,25 @@ import {
 } from "./rule-repository.js";
 
 const RECENT_RUNS = 50;
+// Postgres error code for a statement cancelled by statement_timeout.
+const QUERY_CANCELED = "57014";
+
+// Params with every list sorted, so a different order of the same picks is not a change.
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical).sort();
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, canonical(v)]));
+  }
+  return value;
+}
+
+// Drizzle wraps driver errors, so the Postgres code may sit on the error or its cause.
+function isStatementTimeout(error: unknown): boolean {
+  const code = (e: unknown) =>
+    typeof e === "object" && e !== null && "code" in e ? e.code : undefined;
+  const cause = error instanceof Error ? error.cause : undefined;
+  return code(error) === QUERY_CANCELED || code(cause) === QUERY_CANCELED;
+}
 
 const paramsRecord = ruleSchema.shape.params;
 
@@ -45,6 +64,7 @@ function toRule(r: StoredRule): Rule {
     enabled: r.enabled,
     version: r.version,
     params: paramsRecord.parse(r.params),
+    updatedAt: r.updatedAt.toISOString(),
   };
 }
 
@@ -72,7 +92,6 @@ export async function getRuleDetail(ctx: AppContext, code: string): Promise<Rule
     ...toRule(stored),
     defaultParams: paramsRecord.parse(rule.defaultParams),
     fields: describeParams(rule),
-    updatedAt: stored.updatedAt.toISOString(),
     versions: versions.map((v) => ({
       version: v.version,
       params: paramsRecord.parse(v.params),
@@ -105,7 +124,8 @@ export async function updateRuleParams(
         `The rule changed to version ${stored.version} while you were editing. Reload to see it.`,
       );
     }
-    if (isDeepStrictEqual(params, rule.parseParams(stored.params))) {
+    const inUse = rule.paramsSchema.safeParse(stored.params);
+    if (inUse.success && isDeepStrictEqual(canonical(params), canonical(inUse.data))) {
       throw new HttpError(422, "no_change", "These are the parameters already in use.");
     }
     const version = await saveRuleVersion(tx, stored, params, request.reason, actorId);
@@ -131,22 +151,26 @@ export async function startDryRun(
 ): Promise<DryRunResult> {
   const { stored, rule } = await loadRule(ctx, code);
   const proposedParams = rule.parseParams(request.params);
+  const inUse = rule.paramsSchema.safeParse(stored.params);
+  if (!inUse.success) {
+    throw new HttpError(
+      409,
+      "stored_params_invalid",
+      "The parameters in use no longer pass validation, so there is nothing to compare with. Save valid values first.",
+    );
+  }
   const window = await defaultWindow(ctx.db);
   const started = performance.now();
 
   let figures;
   try {
-    figures = await dryRunRule(
-      ctx.db,
-      rule,
-      stored.typology,
-      rule.parseParams(stored.params),
-      proposedParams,
-      window,
-    );
+    figures = await dryRunRule(ctx.db, rule, stored.typology, inUse.data, proposedParams, window);
   } catch (error) {
     if (error instanceof DryRunInProgressError) {
       throw new HttpError(409, "dry_run_in_progress", error.message);
+    }
+    if (isStatementTimeout(error)) {
+      throw new HttpError(503, "dry_run_timeout", "The dry run took too long. Try again shortly.");
     }
     throw error;
   }

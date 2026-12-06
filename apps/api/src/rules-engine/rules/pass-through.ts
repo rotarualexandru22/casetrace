@@ -4,7 +4,7 @@ import { clampScore, customerFilter, decimal, euros, idList, queryRows } from ".
 import { defineRule } from "../types.js";
 
 const paramsSchema = z.object({
-  minInflowEur: z.number().min(100).max(1_000_000).meta({
+  minInflowEur: z.number().int().min(100).max(1_000_000).meta({
     title: "Smallest inflow",
     unit: "EUR",
     description: "Inflows below this amount are not checked.",

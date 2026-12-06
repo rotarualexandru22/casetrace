@@ -9,6 +9,7 @@ import { addTransactions, makeCustomer, windowFor } from "../../test/factory.js"
 import { createTestApp, ROLE_EMAILS, signedInAgent, type TestApp } from "../../test/test-app.js";
 import { dryRunRule } from "./dry-run.js";
 import { describeParams } from "./rule-fields.js";
+import { RULE_ACTIONS_PER_MINUTE } from "./rule-routes.js";
 
 const structuring = findRule("STRUCTURING")!;
 const defaults = structuring.defaultParams as Record<string, unknown>;
@@ -48,14 +49,12 @@ describe("rule parameters", () => {
   });
 
   afterAll(async () => {
-    const [row] = await t.ctx.db.select().from(rules).where(eq(rules.code, "STRUCTURING"));
-    if (row && JSON.stringify(row.params) !== JSON.stringify(structuring.parseParams(defaults))) {
-      await admin.put("/api/rules/STRUCTURING/params").send({
-        params: defaults,
-        expectedVersion: row.version,
-        reason: "Restore defaults after tests.",
-      });
-    }
+    // Other test files share this database; a 422 here means the defaults are already in use.
+    await admin.put("/api/rules/STRUCTURING/params").send({
+      params: defaults,
+      expectedVersion: await currentVersion(t),
+      reason: "Restore defaults after tests.",
+    });
     await t.close();
   });
 
@@ -106,6 +105,14 @@ describe("rule parameters", () => {
     expect(invalid.status).toBe(400);
     expect(invalid.body.error.details).toHaveProperty("minDeposits");
 
+    const cents = await admin.put("/api/rules/STRUCTURING/params").send({
+      params: { ...defaults, thresholdEur: 9999.5 },
+      expectedVersion: version,
+      reason: REASON,
+    });
+    expect(cents.status).toBe(400);
+    expect(cents.body.error.details).toHaveProperty("thresholdEur");
+
     const short = await admin
       .put("/api/rules/STRUCTURING/params")
       .send({ params: { ...defaults, minDeposits: 2 }, expectedVersion: version, reason: "short" });
@@ -149,6 +156,35 @@ describe("rule parameters", () => {
       .limit(1);
     expect(audit?.before).toMatchObject({ version });
     expect(audit?.after).toMatchObject({ version: version + 1, reason: REASON });
+  });
+
+  it("treats the same picks in another order as no change", async () => {
+    const both = { ...defaults, channels: ["cash", "p2p"] };
+    const saved = await admin
+      .put("/api/rules/STRUCTURING/params")
+      .send({ params: both, expectedVersion: await currentVersion(t), reason: REASON });
+    expect(saved.status).toBe(200);
+    const reordered = await admin.put("/api/rules/STRUCTURING/params").send({
+      params: { ...both, channels: ["p2p", "cash"] },
+      expectedVersion: saved.body.version,
+      reason: REASON,
+    });
+    expect(reordered.status).toBe(422);
+  });
+
+  it("reports invalid stored params apart from the admin's input, and lets a save fix them", async () => {
+    await t.ctx.db
+      .update(rules)
+      .set({ params: { ...defaults, minDeposits: 1 } })
+      .where(eq(rules.code, "STRUCTURING"));
+    const dryRun = await admin.post("/api/rules/STRUCTURING/dry-run").send({ params: defaults });
+    expect(dryRun.status).toBe(409);
+    expect(dryRun.body.error.code).toBe("stored_params_invalid");
+
+    const fixed = await admin
+      .put("/api/rules/STRUCTURING/params")
+      .send({ params: defaults, expectedVersion: await currentVersion(t), reason: REASON });
+    expect(fixed.status).toBe(200);
   });
 
   it("accepts only one of two edits made from the same version", async () => {
@@ -210,6 +246,28 @@ describe("rule parameters", () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(RULES.length);
     expect(res.body.data[0].figures).toHaveProperty("recall");
+  });
+});
+
+describe("rule action limits", () => {
+  let t: TestApp;
+
+  beforeAll(() => {
+    t = createTestApp();
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it("caps saves per account per minute", async () => {
+    const admin = await signedInAgent(t.app, ROLE_EMAILS.admin);
+    const statuses: number[] = [];
+    for (let i = 0; i <= RULE_ACTIONS_PER_MINUTE; i += 1) {
+      statuses.push((await admin.put("/api/rules/STRUCTURING/params").send({})).status);
+    }
+    expect(statuses.slice(0, RULE_ACTIONS_PER_MINUTE).every((s) => s === 400)).toBe(true);
+    expect(statuses.at(-1)).toBe(429);
   });
 });
 

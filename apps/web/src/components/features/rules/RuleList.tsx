@@ -10,12 +10,14 @@ import { Notice } from "@/components/ui/Notice";
 import { Spinner } from "@/components/ui/Spinner";
 import { Table, Td, Th } from "@/components/ui/Table";
 import { useSlow } from "@/hooks/use-slow";
+import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 import { ruleApi } from "@/lib/rule-api";
 import { formatRate, PRECISION_NOTE, SEVERITY_LABELS } from "./labels";
 
 // Every rule with the version in use and how its stored alerts score against the labels.
 export function RuleList() {
-  const rules = useQuery({ queryKey: ["rules"], queryFn: ruleApi.list, refetchOnMount: "always" });
+  const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules, refetchOnMount: "always" });
   const performance = useQuery({
     queryKey: ["rules", "performance"],
     queryFn: ruleApi.performance,
@@ -69,7 +71,9 @@ export function RuleList() {
                   <Th>Rule</Th>
                   <Th>Typology</Th>
                   <Th>Severity</Th>
+                  <Th>Enabled</Th>
                   <Th className="text-right">Version</Th>
+                  <Th>Changed (UTC)</Th>
                   <Th className="text-right">Alerts</Th>
                   <Th className="text-right">Customers</Th>
                   <Th className="text-right">True pos.</Th>
@@ -95,7 +99,9 @@ export function RuleList() {
                       </Td>
                       <Td>{TYPOLOGY_LABELS[rule.typology]}</Td>
                       <Td>{SEVERITY_LABELS[rule.severity]}</Td>
+                      <Td>{rule.enabled ? "Yes" : "No"}</Td>
                       <Td className="text-right">v{rule.version}</Td>
+                      <Td className="whitespace-nowrap">{formatDate(rule.updatedAt)}</Td>
                       <Td className="text-right">{f?.alerts ?? "—"}</Td>
                       <Td className="text-right">{f?.customersFlagged ?? "—"}</Td>
                       <Td className="text-right">{f?.truePositives ?? "—"}</Td>
