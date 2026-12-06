@@ -1,16 +1,41 @@
-import { ruleSchema, type Rule, type RuleRun, type RuleRunRequest } from "@casetrace/shared";
+import {
+  ruleSchema,
+  type DryRunRequest,
+  type DryRunResult,
+  type Rule,
+  type RuleDetail,
+  type RulePerformance,
+  type RuleRun,
+  type RuleRunRequest,
+  type UpdateRuleParamsRequest,
+} from "@casetrace/shared";
+import { isDeepStrictEqual } from "node:util";
 import { defaultWindow } from "../../rules-engine/default-window.js";
 import { RunInProgressError, runRules, type RuleRunSummary } from "../../rules-engine/engine.js";
+import { findRule } from "../../rules-engine/registry.js";
+import type { RegisteredRule } from "../../rules-engine/types.js";
 import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
-import { listRecentRuns, listRules } from "./rule-repository.js";
+import { recordAudit } from "../audit/audit-service.js";
+import { backtestFigures, flaggedFromStoredAlerts } from "./backtest-repository.js";
+import { DryRunInProgressError, dryRunRule } from "./dry-run.js";
+import { describeParams } from "./rule-fields.js";
+import {
+  findRuleByCode,
+  listRecentRuns,
+  listRuleVersions,
+  listRules,
+  lockRuleByCode,
+  saveRuleVersion,
+  type StoredRule,
+} from "./rule-repository.js";
 
 const RECENT_RUNS = 50;
 
-// Read-only: rules are created by the seed and by the first engine run, never by a GET.
-export async function getRules(ctx: AppContext): Promise<Rule[]> {
-  const rows = await listRules(ctx.db);
-  return rows.map((r) => ({
+const paramsRecord = ruleSchema.shape.params;
+
+function toRule(r: StoredRule): Rule {
+  return {
     id: r.id,
     code: r.code,
     name: r.name,
@@ -19,8 +44,139 @@ export async function getRules(ctx: AppContext): Promise<Rule[]> {
     severity: r.severity,
     enabled: r.enabled,
     version: r.version,
-    params: ruleSchema.shape.params.parse(r.params),
-  }));
+    params: paramsRecord.parse(r.params),
+  };
+}
+
+// The stored rule and its code definition; unknown codes are "not found".
+async function loadRule(
+  ctx: AppContext,
+  code: string,
+): Promise<{ stored: StoredRule; rule: RegisteredRule }> {
+  const rule = findRule(code);
+  const stored = rule ? await findRuleByCode(ctx.db, code) : undefined;
+  if (!rule || !stored) throw HttpError.notFound("Rule not found.");
+  return { stored, rule };
+}
+
+// Read-only: rules are created by the seed and by the first engine run, never by a GET.
+export async function getRules(ctx: AppContext): Promise<Rule[]> {
+  return (await listRules(ctx.db)).map(toRule);
+}
+
+// A rule with its editable parameters, code defaults and version history.
+export async function getRuleDetail(ctx: AppContext, code: string): Promise<RuleDetail> {
+  const { stored, rule } = await loadRule(ctx, code);
+  const versions = await listRuleVersions(ctx.db, stored.id);
+  return {
+    ...toRule(stored),
+    defaultParams: paramsRecord.parse(rule.defaultParams),
+    fields: describeParams(rule),
+    updatedAt: stored.updatedAt.toISOString(),
+    versions: versions.map((v) => ({
+      version: v.version,
+      params: paramsRecord.parse(v.params),
+      reason: v.reason,
+      changedByName: v.changedByName,
+      createdAt: v.createdAt.toISOString(),
+    })),
+  };
+}
+
+// Saves new params as the next version. The caller must have seen the current version, and
+// params identical to the stored ones are refused, so every version is a real change.
+export async function updateRuleParams(
+  ctx: AppContext,
+  code: string,
+  request: UpdateRuleParamsRequest,
+  actorId: number,
+): Promise<RuleDetail> {
+  const rule = findRule(code);
+  if (!rule) throw HttpError.notFound("Rule not found.");
+  const params = rule.parseParams(request.params);
+
+  await ctx.db.transaction(async (tx) => {
+    const stored = await lockRuleByCode(tx, code);
+    if (!stored) throw HttpError.notFound("Rule not found.");
+    if (stored.version !== request.expectedVersion) {
+      throw new HttpError(
+        409,
+        "version_conflict",
+        `The rule changed to version ${stored.version} while you were editing. Reload to see it.`,
+      );
+    }
+    if (isDeepStrictEqual(params, rule.parseParams(stored.params))) {
+      throw new HttpError(422, "no_change", "These are the parameters already in use.");
+    }
+    const version = await saveRuleVersion(tx, stored, params, request.reason, actorId);
+    await recordAudit(tx, {
+      actorId,
+      action: "rule.params_changed",
+      entityType: "rule",
+      entityId: stored.id,
+      before: { version: stored.version, params: stored.params },
+      after: { version, params, reason: request.reason },
+    });
+  });
+  return getRuleDetail(ctx, code);
+}
+
+// Backtests stored and proposed params over the synthetic year without writing alerts.
+// Only aggregate figures are returned and audited; labels never leave the database per customer.
+export async function startDryRun(
+  ctx: AppContext,
+  code: string,
+  request: DryRunRequest,
+  actorId: number,
+): Promise<DryRunResult> {
+  const { stored, rule } = await loadRule(ctx, code);
+  const proposedParams = rule.parseParams(request.params);
+  const window = await defaultWindow(ctx.db);
+  const started = performance.now();
+
+  let figures;
+  try {
+    figures = await dryRunRule(
+      ctx.db,
+      rule,
+      stored.typology,
+      rule.parseParams(stored.params),
+      proposedParams,
+      window,
+    );
+  } catch (error) {
+    if (error instanceof DryRunInProgressError) {
+      throw new HttpError(409, "dry_run_in_progress", error.message);
+    }
+    throw error;
+  }
+
+  const result: DryRunResult = {
+    code,
+    windowStart: window.from.toISOString(),
+    windowEnd: window.to.toISOString(),
+    ...figures,
+    durationMs: Math.round(performance.now() - started),
+  };
+  await recordAudit(ctx.db, {
+    actorId,
+    action: "rule.dry_run",
+    entityType: "rule",
+    entityId: stored.id,
+    after: { version: stored.version, params: proposedParams, ...result },
+  });
+  return result;
+}
+
+// Backtest figures of the alerts already stored, per rule.
+export async function getRulePerformance(ctx: AppContext): Promise<RulePerformance> {
+  const stored = await listRules(ctx.db);
+  const data = [];
+  for (const rule of stored) {
+    const figures = await backtestFigures(ctx.db, rule.typology, flaggedFromStoredAlerts(rule.id));
+    data.push({ code: rule.code, figures });
+  }
+  return { data };
 }
 
 // Starts a run over the requested window (or the default one); only one run can be active.

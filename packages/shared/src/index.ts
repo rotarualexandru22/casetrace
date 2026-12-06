@@ -5,6 +5,7 @@ export * from "./schemas/common.js";
 export * from "./schemas/customers.js";
 export * from "./schemas/health.js";
 export * from "./schemas/investigations.js";
+export * from "./schemas/rules.js";
 export * from "./schemas/sars.js";
 export * from "./schemas/transactions.js";
 export * from "./schemas/proxy.js";
