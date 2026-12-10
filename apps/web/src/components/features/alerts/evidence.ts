@@ -9,6 +9,8 @@ export interface EvidenceTest {
   label: string;
   observed: string;
   required: string;
+  // False when this branch of the rule did not hold; a fired rule meets every other test.
+  met?: boolean;
 }
 
 export interface Grouping {
@@ -228,12 +230,14 @@ const RULES: Record<string, (alert: AlertDetail) => EvidenceModel | undefined> =
             label: "Counterparty on the FATF call-for-action list",
             observed: `${m.callForActionPayments} payment(s)`,
             required,
+            met: m.callForActionPayments > 0,
           },
           {
             key: "B",
             label: "Counterparty on the FATF increased-monitoring list",
             observed: `${m.payments - m.callForActionPayments} payment(s)`,
             required,
+            met: m.payments - m.callForActionPayments > 0,
           },
         ],
         schedules: [

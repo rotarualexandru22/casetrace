@@ -38,3 +38,11 @@ export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.
 const regions = new Intl.DisplayNames(["en"], { type: "region" });
 
 export const countryName = (code: string) => regions.of(code) ?? code;
+
+// Splits a finding into plain text and euro amounts, so the amounts can carry the emphasis.
+export function splitAmounts(text: string): { text: string; amount: boolean }[] {
+  return text
+    .split(/(€[\d,]+(?:\.\d+)?)/)
+    .filter(Boolean)
+    .map((part) => ({ text: part, amount: part.startsWith("€") }));
+}

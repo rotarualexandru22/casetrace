@@ -88,7 +88,7 @@ export function CloseAlertForm({
         hint={`What you checked and why it is explained. At least ${CLOSE_NOTE_MIN_LENGTH} characters, ${note.length} of ${CLOSE_NOTE_MAX_LENGTH} used.`}
       />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="danger" busy={busy}>
+        <Button type="submit" busy={busy}>
           Clear as false positive
         </Button>
         <Button onClick={onCancel} disabled={busy}>

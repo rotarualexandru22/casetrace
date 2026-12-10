@@ -7,7 +7,8 @@ import { alertReference, formatPeriod } from "@/lib/format";
 import type { QueueState } from "@/lib/queue-params";
 import { canTriage } from "@/lib/roles";
 import { AlertStatusMark } from "./AlertStatusMark";
-import { TYPOLOGY_LABELS } from "./labels";
+import { splitAmounts, TYPOLOGY_LABELS } from "./labels";
+import { SeverityMark } from "./SeverityMark";
 
 // Columns appear as the schedule itself gets wider, so an open drawer drops the least needed.
 const OWNER = "hidden @2xl:table-cell";
@@ -107,13 +108,38 @@ export function AlertTable({
               <Td className="font-mono text-xs font-medium whitespace-nowrap">
                 {alertReference(row.id)}
               </Td>
-              <Td className="text-right font-semibold">{row.score}</Td>
-              <Td className="w-1/4 max-w-0 truncate" title={row.customer.name}>
-                {row.customer.name}
+              <Td className="text-right font-bold tabular-nums">{row.score}</Td>
+              <Td className="w-1/5 max-w-0">
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="truncate" title={row.customer.name}>
+                    {row.customer.name}
+                  </span>
+                  {row.customer.riskRating === "high" && (
+                    <span className="shrink-0 text-label font-bold tracking-[0.06em] text-ink-secondary uppercase">
+                      High risk
+                    </span>
+                  )}
+                </span>
               </Td>
-              <Td className="whitespace-nowrap">{TYPOLOGY_LABELS[row.rule.typology]}</Td>
-              <Td className={`w-1/3 max-w-0 truncate text-ink-secondary ${FINDING}`}>
-                <span title={row.summary}>{row.summary}</span>
+              <Td className="whitespace-nowrap">
+                <span className="inline-flex items-center gap-2">
+                  <SeverityMark severity={row.rule.severity} />
+                  {TYPOLOGY_LABELS[row.rule.typology]}
+                </span>
+              </Td>
+              {/* Euro amounts stay in full ink so the deciding figure reads first. */}
+              <Td className={`w-2/5 max-w-0 truncate text-ink-secondary ${FINDING}`}>
+                <span title={row.summary}>
+                  {splitAmounts(row.summary).map((part, index) =>
+                    part.amount ? (
+                      <span key={index} className="font-semibold text-ink tabular-nums">
+                        {part.text}
+                      </span>
+                    ) : (
+                      part.text
+                    ),
+                  )}
+                </span>
               </Td>
               <Td className={`whitespace-nowrap ${PERIOD}`}>
                 {formatPeriod(row.periodStart, row.periodEnd)}

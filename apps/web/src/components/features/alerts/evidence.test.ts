@@ -108,6 +108,7 @@ describe("buildEvidence", () => {
     const schedule = model.schedules[0];
     expect(schedule?.rows.map((row) => schedule.keysFor(row))).toEqual([["A"], ["B"]]);
     expect(model.note).toContain("30 Oct 2026");
+    expect(model.tests.map((test) => test.met)).toEqual([true, true]);
     expect(schedule?.totals).toEqual([{ label: "Total in", amount: "30.00" }]);
   });
 
@@ -123,6 +124,7 @@ describe("buildEvidence", () => {
         ],
       ),
     );
+    expect(model.tests.map((test) => test.met)).toEqual([false, true]);
     expect(model.schedules[0]?.totals).toEqual([
       { label: "Total in", amount: "10.00" },
       { label: "Total out", amount: "20.00" },

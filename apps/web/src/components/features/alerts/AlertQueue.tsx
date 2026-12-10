@@ -264,14 +264,17 @@ export function AlertQueue({ user }: { user: SessionUser }) {
           )}
           {!reversed && alerts.data && rows.length === 0 && emptyView()}
         </div>
-        <Pagination
-          page={state.page}
-          pageSize={state.pageSize}
-          total={total}
-          pageSizes={PAGE_SIZES}
-          onPage={(page) => update({ page, alert: undefined })}
-          onPageSize={(size) => update({ pageSize: size as QueueState["pageSize"] })}
-        />
+        {/* Paging means nothing for an empty list, so it appears only once there are alerts. */}
+        {!(alerts.data && total === 0) && (
+          <Pagination
+            page={state.page}
+            pageSize={state.pageSize}
+            total={total}
+            pageSizes={PAGE_SIZES}
+            onPage={(page) => update({ page, alert: undefined })}
+            onPageSize={(size) => update({ pageSize: size as QueueState["pageSize"] })}
+          />
+        )}
       </div>
 
       {drawer && docked && (

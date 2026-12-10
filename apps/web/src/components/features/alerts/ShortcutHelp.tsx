@@ -31,12 +31,20 @@ export function ShortcutHelp({
           {SHORTCUTS.map(([keys, action, single]) => (
             <div
               key={keys}
-              className={`flex justify-between gap-4 border-b border-rule-hair py-1 ${
+              className={`flex items-center justify-between gap-4 border-b border-rule-hair py-1.5 ${
                 single && !singleKeys ? "text-ink-secondary line-through" : ""
               }`}
             >
-              <dt>
-                <kbd className="font-mono text-xs font-medium">{keys}</kbd>
+              {/* Each key drawn as its own keycap. */}
+              <dt className="flex gap-1">
+                {keys.split(" ").map((key) => (
+                  <kbd
+                    key={key}
+                    className="inline-grid h-5 min-w-5 place-items-center rounded-sm border border-rule-control/60 bg-band px-1.5 font-mono text-xs font-medium"
+                  >
+                    {key}
+                  </kbd>
+                ))}
               </dt>
               <dd>{action}</dd>
             </div>

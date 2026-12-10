@@ -27,7 +27,7 @@ const MARKS: Record<AlertStatus, { colour: string; shape: ReactNode }> = {
     ),
   },
   escalated: {
-    colour: "text-red",
+    colour: "text-accent",
     shape: (
       <>
         <circle cx="8" cy="8" r="6.25" fill="currentColor" />

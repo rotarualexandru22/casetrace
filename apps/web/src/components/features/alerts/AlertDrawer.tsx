@@ -66,7 +66,7 @@ export function AlertDrawer({
               </p>
             )}
           </div>
-          <Button variant="ghost" onClick={onDismiss} aria-label="Close alert" className="px-2">
+          <Button variant="ghost" onClick={onDismiss} aria-label="Close evidence" className="px-2">
             <CloseIcon />
           </Button>
         </div>
