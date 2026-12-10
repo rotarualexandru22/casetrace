@@ -1,6 +1,6 @@
 import type { CaseAgeRow } from "@casetrace/shared";
 import { PRIORITY_LABELS } from "@/components/features/cases/labels";
-import { Table, Td, Th } from "@/components/ui/Table";
+import { RowTh, Table, Td, Th } from "@/components/ui/Table";
 import { BarFigure } from "./BarFigure";
 import { AGE_BAND_LABELS } from "./labels";
 
@@ -28,8 +28,8 @@ export function CaseAgeing({ rows }: { rows: CaseAgeRow[] }) {
         </thead>
         <tbody className="tabular-nums">
           {rows.map((row) => (
-            <tr key={row.band} className="hover:bg-selected">
-              <Td>{AGE_BAND_LABELS[row.band]}</Td>
+            <tr key={row.band} className="hover:bg-band">
+              <RowTh>{AGE_BAND_LABELS[row.band]}</RowTh>
               {PRIORITIES.map((priority) => (
                 <Td key={priority} className="text-right">
                   {row[priority]}
@@ -45,7 +45,7 @@ export function CaseAgeing({ rows }: { rows: CaseAgeRow[] }) {
         </tbody>
         <tfoot className="font-semibold tabular-nums">
           <tr>
-            <Td>All open cases</Td>
+            <RowTh strong>All open cases</RowTh>
             {PRIORITIES.map((priority) => (
               <Td key={priority} className="text-right">
                 {rows.reduce((sum, row) => sum + row[priority], 0)}

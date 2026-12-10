@@ -1,6 +1,6 @@
 import type { SlaRow } from "@casetrace/shared";
 import { PRIORITY_LABELS } from "@/components/features/cases/labels";
-import { Table, Td, Th } from "@/components/ui/Table";
+import { RowTh, Table, Td, Th } from "@/components/ui/Table";
 import { CountLink } from "./CountLink";
 import { pastDueHref } from "./labels";
 
@@ -25,8 +25,8 @@ export function SlaSchedule({ rows }: { rows: SlaRow[] }) {
         </thead>
         <tbody className="tabular-nums">
           {rows.map((row) => (
-            <tr key={row.priority} className="hover:bg-selected">
-              <Td>{PRIORITY_LABELS[row.priority]}</Td>
+            <tr key={row.priority} className="hover:bg-band">
+              <RowTh>{PRIORITY_LABELS[row.priority]}</RowTh>
               <Td className="text-right">{row.open}</Td>
               <Td className="text-right">
                 <CountLink
@@ -42,7 +42,7 @@ export function SlaSchedule({ rows }: { rows: SlaRow[] }) {
         </tbody>
         <tfoot className="font-semibold tabular-nums">
           <tr>
-            <Td>All priorities</Td>
+            <RowTh strong>All priorities</RowTh>
             <Td className="text-right">{sum((row) => row.open)}</Td>
             <Td className="text-right">{sum((row) => row.openPastDue)}</Td>
             <Td className="text-right">{sum((row) => row.closed)}</Td>

@@ -17,9 +17,12 @@ test("a QA reviewer reads the dashboard and opens a rule's alerts from it", asyn
   }
   await expect(page.getByText(/as of \d{2} \w{3} \d{4}, \d{2}:\d{2} UTC/)).toBeVisible();
 
-  // The seeded dataset holds 229 alerts; other journeys change their status, never their number.
+  // The total under the schedule adds up the rules above it, and the seeded data has alerts.
   const alerts = page.getByRole("table", { name: "Alerts per rule" });
-  await expect(alerts.getByRole("row", { name: /^All rules/ })).toContainText("229");
+  const ruleTotals = await alerts.locator("tbody tr td:nth-of-type(2)").allInnerTexts();
+  const sum = ruleTotals.reduce((total, text) => total + Number(text.trim()), 0);
+  expect(sum).toBeGreaterThan(0);
+  await expect(alerts.locator("tfoot td").nth(0)).toHaveText(String(sum));
 
   await alerts.getByRole("link", { name: /^\d+ STRUCTURING alerts$/ }).click();
   await expect(page).toHaveURL(/\/alerts\?status=all&rule=STRUCTURING$/);

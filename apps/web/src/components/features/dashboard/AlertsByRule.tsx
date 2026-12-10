@@ -1,7 +1,7 @@
 import type { RuleAlertFigures } from "@casetrace/shared";
 import { STATUS_LABELS, TYPOLOGY_LABELS } from "@/components/features/alerts/labels";
 import { formatRate } from "@/components/features/rules/labels";
-import { Table, Td, Th } from "@/components/ui/Table";
+import { RowTh, Table, Td, Th } from "@/components/ui/Table";
 import { BarFigure } from "./BarFigure";
 import { CountLink } from "./CountLink";
 import { alertsHref } from "./labels";
@@ -39,11 +39,11 @@ export function AlertsByRule({ rows }: { rows: RuleAlertFigures[] }) {
         </thead>
         <tbody className="tabular-nums">
           {rows.map((row) => (
-            <tr key={row.code} className="hover:bg-selected">
-              <Td>
+            <tr key={row.code} className="hover:bg-band">
+              <RowTh>
                 <span className="font-mono text-xs font-medium">{row.code}</span>
                 <span className="block text-ink-secondary">{row.name}</span>
-              </Td>
+              </RowTh>
               <Td>{TYPOLOGY_LABELS[row.typology]}</Td>
               <Td>
                 <BarFigure value={row.total} max={max}>
@@ -69,7 +69,9 @@ export function AlertsByRule({ rows }: { rows: RuleAlertFigures[] }) {
         </tbody>
         <tfoot className="font-semibold tabular-nums">
           <tr>
-            <Td colSpan={2}>All rules</Td>
+            <RowTh colSpan={2} strong>
+              All rules
+            </RowTh>
             <Td>
               <BarFigure value={0} max={max}>
                 {sum((row) => row.total)}

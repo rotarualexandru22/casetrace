@@ -100,24 +100,55 @@ describe("/api/dashboard", () => {
   it("places open cases in age bands by whole days since opening", async () => {
     const openedAt = new Date("2026-01-01T12:00:00Z");
     const at = (days: number) => new Date(openedAt.getTime() + days * DAY_MS);
-    const moments = { "0_5": at(5.9), "6_10": at(6), "21_30": at(30.9), over_30: at(31) };
-    const before = await Promise.all(Object.values(moments).map((now) => getDashboard(t.ctx, now)));
+    // The last moment inside each band and the first of the next.
+    const moments = [
+      ["0_5", at(5.9)],
+      ["6_10", at(6)],
+      ["6_10", at(10.9)],
+      ["11_20", at(11)],
+      ["11_20", at(20.9)],
+      ["21_30", at(21)],
+      ["21_30", at(30.9)],
+      ["over_30", at(31)],
+    ] as const;
+    const before = await Promise.all(moments.map(([, now]) => getDashboard(t.ctx, now)));
 
     const { customerId } = await makeCustomer(t.ctx.db);
-    await t.ctx.db.insert(cases).values({
-      customerId,
-      priority: "low",
-      assigneeId: analystId,
-      openedAt,
-      slaDueAt: at(30),
-    });
+    const [fixture] = await t.ctx.db
+      .insert(cases)
+      .values({ customerId, priority: "low", assigneeId: analystId, openedAt, slaDueAt: at(30) })
+      .returning({ id: cases.id });
 
-    const entries = Object.entries(moments);
-    for (const [i, [name, now]] of entries.entries()) {
-      const after = await getDashboard(t.ctx, now);
-      expect(band(after, name).low - band(before[i]!, name).low, name).toBe(1);
-      expect(band(after, name).total - band(before[i]!, name).total, name).toBe(1);
+    try {
+      for (const [i, [name, now]] of moments.entries()) {
+        const after = await getDashboard(t.ctx, now);
+        const label = `${name} at ${now.toISOString()}`;
+        expect(band(after, name).low - band(before[i]!, name).low, label).toBe(1);
+        expect(band(after, name).total - band(before[i]!, name).total, label).toBe(1);
+      }
+    } finally {
+      // Later test files share the database; an extra open, past-due case would skew their counts.
+      await t.ctx.db.delete(cases).where(eq(cases.id, fixture!.id));
     }
+  });
+
+  it("counts a case approved before its due date as closed on time", async () => {
+    const before = await read();
+    const { ids, customerId } = await makeAlerts(70);
+    await claim(analyst, ...ids);
+    const caseId = (await openCase(analyst, customerId, ids)).id;
+    expect((await analyst.post(`/api/cases/${caseId}/start`)).status).toBe(200);
+    await t.ctx.db.update(cases).set({ priority: "medium" }).where(eq(cases.id, caseId));
+    await submitCase(analyst, caseId);
+    const { submissions } = (await qa.get(`/api/cases/${caseId}/submissions`)).body;
+    const res = await qa
+      .post(`/api/cases/${caseId}/review`)
+      .send({ submissionId: submissions[0].id, checklist: checklist(), result: "approved" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+
+    const after = await read();
+    expect(sla(after, "medium").closed - sla(before, "medium").closed).toBe(1);
+    expect(sla(after, "medium").closedLate - sla(before, "medium").closedLate).toBe(0);
   });
 
   it("tracks a late case from past due, through a QA return, to closed late", async () => {
