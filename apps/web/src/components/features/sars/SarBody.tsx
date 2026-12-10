@@ -1,7 +1,9 @@
 "use client";
 
 import type { SarDetail, SessionUser } from "@casetrace/shared";
+import { LinkedCustomers } from "@/components/features/links/LinkedCustomers";
 import { useKeptFocus } from "@/hooks/use-kept-focus";
+import { linkApi } from "@/lib/link-api";
 import { SarDocument } from "./SarDocument";
 import { SarEditor } from "./SarEditor";
 import type { SaveSar } from "./use-sar-change";
@@ -22,6 +24,10 @@ export function SarBody({ sar, user, save }: { sar: SarDetail; user: SessionUser
       ) : (
         <SarDocument sar={sar} />
       )}
+      {/* Cancels the region's side padding, since the section brings its own. */}
+      <div className="-mx-4 max-w-3xl">
+        <LinkedCustomers queryKey={["sar-links", sar.id]} load={() => linkApi.forSar(sar.id)} />
+      </div>
     </div>
   );
 }

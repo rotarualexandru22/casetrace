@@ -1,5 +1,6 @@
 "use client";
 
+import { formatAddress } from "@/components/features/links/labels";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
@@ -34,6 +35,7 @@ export function SubjectSection({ customerId }: { customerId: number }) {
             ["Name", data.name],
             ["Type", capitalize(data.type)],
             ["Country", `${countryName(data.country)} (${data.country})`],
+            ["Address", formatAddress(data.address)],
             ["Customer risk rating", capitalize(data.riskRating)],
             ["Declared activity", data.declaredActivity],
             ["Expected monthly volume", formatMoney(data.expectedMonthlyVolume)],

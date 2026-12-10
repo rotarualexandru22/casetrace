@@ -1,3 +1,4 @@
+import { formatAddress } from "@/components/features/links/labels";
 import type { CustomerDetail } from "@casetrace/shared";
 import { Facts } from "@/components/features/alerts/DrawerSection";
 import { capitalize, countryName } from "@/components/features/alerts/labels";
@@ -12,6 +13,7 @@ export function CaseProfile({ profile }: { profile: CustomerDetail }) {
           ["Name", profile.name],
           ["Type", capitalize(profile.type)],
           ["Country", `${countryName(profile.country)} (${profile.country})`],
+          ["Address", formatAddress(profile.address)],
           ["Customer risk rating", capitalize(profile.riskRating)],
           ["Declared activity", profile.declaredActivity],
           ["Expected monthly volume", formatMoney(profile.expectedMonthlyVolume)],

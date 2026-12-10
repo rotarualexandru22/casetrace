@@ -1,5 +1,7 @@
 "use client";
 
+import { LinkedCustomers } from "@/components/features/links/LinkedCustomers";
+import { linkApi } from "@/lib/link-api";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { InvestigationSection } from "@/components/features/investigation/InvestigationSection";
@@ -105,6 +107,10 @@ export function CaseView({ caseId }: { caseId: number }) {
             className="min-w-0 xl:order-2 xl:border-l xl:border-rule-hair"
           >
             <CaseProfile profile={item.profile} />
+            <LinkedCustomers
+              queryKey={["case-links", item.id]}
+              load={() => linkApi.forCase(item.id)}
+            />
           </aside>
         </div>
       </div>
