@@ -5,16 +5,28 @@ export function DrawerSection({
   number,
   title,
   children,
+  inset = "px-5",
 }: {
   number: number;
   title: string;
   children: ReactNode;
+  // Side padding: the drawer uses px-5, a full page matches its header with px-6.
+  inset?: string;
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2 px-4 pt-6">
-      <h3 id={id} className="flex gap-2 border-b-2 border-accent pb-1 text-sm font-semibold">
-        <span>{number}</span>
+    <section aria-labelledby={id} className={`flex flex-col gap-2.5 pt-6 ${inset}`}>
+      <h3
+        id={id}
+        className="relative flex items-center gap-2 border-b border-rule-hair pb-1.5 text-sm font-bold"
+      >
+        <span
+          aria-hidden="true"
+          className="grid size-5 place-items-center rounded-full bg-band text-xs text-ink-secondary"
+        >
+          {number}
+        </span>
+        <span className="sr-only">{number}. </span>
         {title}
       </h3>
       {children}

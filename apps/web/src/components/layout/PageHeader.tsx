@@ -11,9 +11,9 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-2 border-b-2 border-accent px-4 pt-4 pb-2">
-      <div>
-        <h1 className="font-serif text-xl font-semibold">{title}</h1>
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-rule-hair px-6 pt-5 pb-3">
+      <div className="flex flex-col gap-0.5">
+        <h1 className="text-title font-extrabold tracking-[-0.015em] text-balance">{title}</h1>
         {context && (
           <p className="text-ink-secondary" aria-live="polite">
             {context}

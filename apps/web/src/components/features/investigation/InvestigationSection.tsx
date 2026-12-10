@@ -1,10 +1,11 @@
 "use client";
 
 import type { CaseDetail, Investigation } from "@casetrace/shared";
-import { useCallback, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import { CaseSection } from "@/components/features/cases/CaseSection";
 import type { SaveCase } from "@/components/features/cases/use-case-change";
 import { Button } from "@/components/ui/Button";
+import { ReviewIcon } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/Notice";
 import { Spinner } from "@/components/ui/Spinner";
 import { AnalysisStep } from "./AnalysisStep";
@@ -43,19 +44,47 @@ export function InvestigationSection({ item, save }: { item: CaseDetail; save: S
       )}
       {data && (
         <>
-          <nav aria-label="Investigation steps" className="flex flex-wrap gap-1">
-            {STEPS.map((name, index) => (
-              <Button
-                key={name}
-                size="sm"
-                aria-current={step === name ? "step" : undefined}
-                variant={step === name ? "primary" : "secondary"}
-                onClick={() => setStep(name)}
-              >
-                {index + 1}. {name}
-                {isDone(name, data) && <span> · done</span>}
-              </Button>
-            ))}
+          <nav aria-label="Investigation steps" className="flex flex-wrap items-center gap-1">
+            {STEPS.map((name, index) => {
+              const current = step === name;
+              const done = isDone(name, data);
+              return (
+                <Fragment key={name}>
+                  {index > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className={`h-0.5 w-5 rounded-full ${done || current ? "bg-accent" : "bg-rule-hair"}`}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    aria-current={current ? "step" : undefined}
+                    onClick={() => setStep(name)}
+                    className={`inline-flex h-8 items-center gap-2 rounded-full py-1 pr-3.5 pl-1 transition-colors duration-150 ${
+                      current
+                        ? "bg-selected font-bold text-ink"
+                        : "text-ink-secondary hover:bg-band hover:text-ink"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`grid size-6 place-items-center rounded-full text-xs font-bold ${
+                        done
+                          ? "bg-accent text-on-accent"
+                          : current
+                            ? "border-2 border-accent bg-paper text-accent"
+                            : "border border-rule-control bg-paper"
+                      }`}
+                    >
+                      {done ? <ReviewIcon /> : index + 1}
+                    </span>
+                    <span className="sr-only">{index + 1}. </span>
+                    {name}
+                    {done && <span className="sr-only"> · done</span>}
+                  </button>
+                </Fragment>
+              );
+            })}
           </nav>
           <div hidden={step !== "Scope"}>
             <ScopeStep caseId={item.id} item={data} save={change} onDirty={setScopeDirty} />

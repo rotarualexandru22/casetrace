@@ -4,6 +4,8 @@ import type { SarDetail, SessionUser } from "@casetrace/shared";
 import { LinkedCustomers } from "@/components/features/links/LinkedCustomers";
 import { useKeptFocus } from "@/hooks/use-kept-focus";
 import { linkApi } from "@/lib/link-api";
+import { WorkflowLine } from "@/components/features/workflow/WorkflowLine";
+import { sarStations } from "@/components/features/workflow/stations";
 import { SarDocument } from "./SarDocument";
 import { SarEditor } from "./SarEditor";
 import type { SaveSar } from "./use-sar-change";
@@ -17,15 +19,23 @@ export function SarBody({ sar, user, save }: { sar: SarDetail; user: SessionUser
       tabIndex={-1}
       role="region"
       aria-label="SAR"
-      className="min-h-0 flex-1 overflow-auto p-4 pb-8"
+      className="min-h-0 flex-1 overflow-auto pb-8"
     >
-      {sar.status === "draft" ? (
-        <SarEditor sar={sar} user={user} save={save} />
-      ) : (
-        <SarDocument sar={sar} />
-      )}
-      {/* Cancels the region's side padding, since the section brings its own. */}
-      <div className="-mx-4 max-w-3xl">
+      <div className="border-b border-rule-hair px-6 pt-4 pb-4">
+        <WorkflowLine
+          label="Where this SAR stands"
+          stations={sarStations(sar)}
+          className="max-w-4xl"
+        />
+      </div>
+      <div className="px-6 pt-5">
+        {sar.status === "draft" ? (
+          <SarEditor sar={sar} user={user} save={save} />
+        ) : (
+          <SarDocument sar={sar} />
+        )}
+      </div>
+      <div className="max-w-3xl">
         <LinkedCustomers queryKey={["sar-links", sar.id]} load={() => linkApi.forSar(sar.id)} />
       </div>
     </div>

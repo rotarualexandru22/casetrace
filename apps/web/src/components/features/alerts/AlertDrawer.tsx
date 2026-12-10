@@ -9,6 +9,8 @@ import { Spinner } from "@/components/ui/Spinner";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/api-client";
 import { alertReference } from "@/lib/format";
+import { WorkflowLine } from "@/components/features/workflow/WorkflowLine";
+import { alertStations } from "@/components/features/workflow/stations";
 import { AlertStatusMark } from "./AlertStatusMark";
 import { EvidenceSections } from "./EvidenceSections";
 import { FindingSection } from "./FindingSection";
@@ -45,24 +47,36 @@ export function AlertDrawer({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-paper">
-      <div className="flex shrink-0 items-start justify-between gap-2 border-b border-rule-hair px-4 py-3">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-medium">{alertReference(alertId)}</span>
-            {alert && <AlertStatusMark status={alert.status} showLabel />}
-          </p>
-          <h2 id={DRAWER_TITLE_ID} className="font-serif text-xl font-semibold text-balance">
-            {alert?.rule.name ?? "Alert"}
-          </h2>
-          {alert && (
-            <p className="text-ink-secondary">
-              {alert.customer.name} · score {alert.score}
+      <div className="shrink-0 border-b border-rule-hair px-5 pt-3 pb-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs font-medium">{alertReference(alertId)}</span>
+              {alert && <AlertStatusMark status={alert.status} showLabel />}
             </p>
-          )}
+            <h2
+              id={DRAWER_TITLE_ID}
+              className="text-xl font-extrabold tracking-[-0.01em] text-balance"
+            >
+              {alert?.rule.name ?? "Alert"}
+            </h2>
+            {alert && (
+              <p className="text-ink-secondary">
+                {alert.customer.name} · score {alert.score}
+              </p>
+            )}
+          </div>
+          <Button variant="ghost" onClick={onDismiss} aria-label="Close alert" className="px-2">
+            <CloseIcon />
+          </Button>
         </div>
-        <Button variant="ghost" onClick={onDismiss} aria-label="Close alert" className="px-2">
-          <CloseIcon />
-        </Button>
+        {alert && (
+          <WorkflowLine
+            label="Where this alert stands"
+            stations={alertStations(alert.status, detail?.sarId, detail?.caseId)}
+            className="mt-4"
+          />
+        )}
       </div>
 
       <div
@@ -72,7 +86,7 @@ export function AlertDrawer({
         aria-label="Alert evidence"
       >
         {query.isError && (
-          <div className="px-4 pt-4">
+          <div className="px-5 pt-4">
             <Notice
               tone="error"
               action={
@@ -89,7 +103,7 @@ export function AlertDrawer({
         )}
         {alert && !missing && <FindingSection alert={alert} detail={detail} userId={user.id} />}
         {query.isPending && (
-          <div className="px-4 pt-6">
+          <div className="px-5 pt-6">
             <Spinner label="Loading evidence" />
           </div>
         )}

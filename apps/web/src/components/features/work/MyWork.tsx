@@ -62,7 +62,7 @@ export function MyWork() {
   if (!user) return null;
   if (!enabled) {
     return (
-      <div className="p-4">
+      <div className="px-6 py-4">
         <Notice
           tone="caution"
           action={
@@ -86,14 +86,16 @@ export function MyWork() {
       />
       <div className="min-h-0 flex-1 overflow-auto pb-8">
         {slow && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <ServerNotice />
           </div>
         )}
         <CaseSection title={`Open cases (${cases.data?.total ?? 0})`}>
           <Loaded query={cases} label="cases">
             {rows.length ? (
-              <CaseTable rows={rows} now={cases.dataUpdatedAt} />
+              <div className="-mx-6">
+                <CaseTable rows={rows} now={cases.dataUpdatedAt} />
+              </div>
             ) : (
               <p className="text-ink-secondary">No case is waiting for you.</p>
             )}
@@ -102,7 +104,9 @@ export function MyWork() {
         <CaseSection title={`SARs to open or finish (${sars.data?.total ?? 0})`}>
           <Loaded query={sars} label="SARs">
             {waiting.length ? (
-              <SarTable rows={waiting} />
+              <div className="-mx-6">
+                <SarTable rows={waiting} />
+              </div>
             ) : (
               <p className="text-ink-secondary">
                 No SAR is waiting for you. Take the next one from the queue.

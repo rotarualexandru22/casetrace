@@ -61,7 +61,7 @@ export function NewSar() {
           </Link>
         }
       />
-      <div className="flex max-w-2xl flex-col gap-3 overflow-auto p-4">
+      <div className="flex max-w-2xl flex-col gap-3 overflow-auto px-6 py-5">
         {user.role === "qa" ? (
           <Notice tone="error">QA reviewers do not write SARs.</Notice>
         ) : (

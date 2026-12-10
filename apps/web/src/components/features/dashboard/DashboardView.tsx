@@ -40,17 +40,17 @@ export function DashboardView() {
       />
       <div className="min-h-0 flex-1 overflow-auto pb-6">
         {slow && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <ServerNotice />
           </div>
         )}
         {dashboard.isPending && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Spinner label="Loading the dashboard" />
           </div>
         )}
         {dashboard.isError && !dashboard.data && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Notice
               tone="error"
               action={<Button onClick={() => void dashboard.refetch()}>Retry</Button>}

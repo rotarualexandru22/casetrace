@@ -31,13 +31,13 @@ export function Topbar({ user }: { user: SessionUser }) {
   }
 
   return (
-    <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-rule-hair bg-paper px-4 py-1">
-      <Badge tone="ochre">Synthetic data</Badge>
+    <header className="on-nav flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-nav-active bg-nav px-4 py-1 text-on-nav">
+      <Badge tone="signal">Synthetic data</Badge>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="hidden sm:inline">{user.name}</span>
-        <Badge>{ROLE_LABELS[user.role]}</Badge>
-        <ThemeToggle />
-        <Button variant="ghost" onClick={signOut} busy={signingOut}>
+        <span className="hidden font-semibold sm:inline">{user.name}</span>
+        <Badge tone="nav">{ROLE_LABELS[user.role]}</Badge>
+        <ThemeToggle variant="nav" />
+        <Button variant="nav" onClick={signOut} busy={signingOut}>
           <SignOutIcon />
           <span className="sr-only md:not-sr-only">Sign out</span>
         </Button>

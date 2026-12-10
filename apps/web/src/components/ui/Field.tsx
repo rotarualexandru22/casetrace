@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export const controlClasses =
-  "w-full rounded-xs border border-rule-control bg-paper px-2 text-ink aria-[invalid=true]:border-red disabled:opacity-55";
+  "w-full rounded-sm border border-rule-control bg-paper px-2.5 text-ink transition-colors duration-150 hover:border-ink-secondary aria-[invalid=true]:border-red disabled:opacity-55";
 
 export interface FieldProps {
   id: string;

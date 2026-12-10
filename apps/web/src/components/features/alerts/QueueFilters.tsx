@@ -67,9 +67,9 @@ export function QueueFilters({
     <div
       role="search"
       aria-label="Filter alerts"
-      className="border-b border-rule-hair bg-band px-4 py-2"
+      className="border-b border-rule-hair bg-desk px-6 pt-2.5 pb-3"
     >
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-end gap-3">
         <Select
           id="filter-status"
           label="Review state"

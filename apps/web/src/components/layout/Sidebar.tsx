@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { ComponentType } from "react";
 import {
   AlertsIcon,
+  BrandMark,
   CasesIcon,
   DashboardIcon,
   ReviewIcon,
@@ -42,13 +43,16 @@ export function Sidebar({ role }: { role: UserRole }) {
 
   return (
     <aside className="on-nav flex w-14 shrink-0 flex-col bg-nav text-on-nav xl:w-52">
-      <p className="flex h-12 items-center px-4 font-serif text-xl font-semibold">
-        <span className="xl:hidden" aria-hidden="true">
-          CT
-        </span>
+      <p className="flex h-11 items-center justify-center gap-2 px-4 text-base font-extrabold tracking-[-0.01em] xl:justify-start">
+        <BrandMark />
         <span className="sr-only xl:not-sr-only">CaseTrace</span>
       </p>
-      <nav aria-label="Main" className="flex flex-col gap-0.5 p-2">
+      {/* On wide screens the destinations sit as stations on one line. */}
+      <nav aria-label="Main" className="relative mt-2 flex flex-col gap-1 px-2">
+        <span
+          aria-hidden="true"
+          className="absolute top-4 bottom-4 left-[1.625rem] hidden w-0.5 rounded-full bg-on-nav-muted/25 xl:block"
+        />
         {DESTINATIONS.filter((item) => item.roles.includes(role)).map((item) => {
           const current = pathname.startsWith(item.href);
           return (
@@ -57,13 +61,23 @@ export function Sidebar({ role }: { role: UserRole }) {
               href={item.href}
               title={item.label}
               aria-current={current ? "page" : undefined}
-              className={`flex h-8 items-center justify-center gap-2 rounded-xs px-2 xl:justify-start ${
+              className={`relative flex h-8 items-center justify-center gap-3 rounded-full px-2 transition-colors duration-150 xl:justify-start xl:pl-3 ${
                 current
-                  ? "bg-nav-active font-semibold"
-                  : "text-on-nav-muted hover:bg-nav-active hover:text-on-nav"
+                  ? "bg-nav-active font-semibold text-on-nav"
+                  : "text-on-nav-muted hover:bg-nav-active/60 hover:text-on-nav"
               }`}
             >
-              <item.icon />
+              <span className="xl:hidden">
+                <item.icon />
+              </span>
+              <span
+                aria-hidden="true"
+                className={`hidden shrink-0 rounded-full xl:block ${
+                  current
+                    ? "size-3.5 border-[3px] border-on-nav bg-nav-station"
+                    : "mx-[0.1875rem] size-2 border-2 border-on-nav-muted bg-nav"
+                }`}
+              />
               <span className="sr-only xl:not-sr-only">{item.label}</span>
             </Link>
           );

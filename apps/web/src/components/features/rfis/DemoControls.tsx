@@ -19,7 +19,7 @@ export function DemoControls({ caseId, rfi, save }: { caseId: number; rfi: Rfi; 
   if (rfi.stage === "reply_received") return null;
 
   return (
-    <fieldset className="flex max-w-2xl flex-col gap-2 rounded-xs border border-dashed border-rule-control p-3">
+    <fieldset className="flex max-w-2xl flex-col gap-2 rounded-md border border-dashed border-ochre/60 bg-ochre-wash/40 p-3">
       <legend className="px-1 text-xs font-semibold">Demo controls</legend>
       <p className="text-xs text-ink-secondary">
         No real customer exists and nobody should wait ten days. Both actions are audited.

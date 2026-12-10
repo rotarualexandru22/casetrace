@@ -20,6 +20,27 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
+// The product mark: a line passing through an interchange station.
+export const BrandMark = ({ className = "" }: { className?: string }) => (
+  <svg
+    viewBox="0 0 20 20"
+    width="20"
+    height="20"
+    aria-hidden="true"
+    className={`shrink-0 ${className}`}
+  >
+    <path
+      d="M1 15h4l4-4h2l4-4h4"
+      fill="none"
+      stroke="var(--nav-station)"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="10" cy="11" r="3.6" fill="var(--nav)" stroke="var(--on-nav)" strokeWidth="2" />
+  </svg>
+);
+
 export const CloseIcon = () => (
   <Icon>
     <path d="M4 4l8 8M12 4l-8 8" />

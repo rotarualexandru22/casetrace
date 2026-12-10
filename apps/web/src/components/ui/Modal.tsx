@@ -36,7 +36,7 @@ export function Modal({
       onClick={(event) => {
         if (event.target === ref.current) onClose();
       }}
-      className={`rounded border border-rule-control bg-paper p-0 text-ink shadow-float ${className}`}
+      className={`rounded-md border border-rule-hair bg-paper p-0 text-ink shadow-float ${className}`}
     >
       {children}
       <ToastRegion />

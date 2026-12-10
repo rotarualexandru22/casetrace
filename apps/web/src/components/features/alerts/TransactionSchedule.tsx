@@ -155,7 +155,7 @@ export function TransactionSchedule({ schedule }: { schedule: Schedule }) {
             ))}
           </tbody>
           {schedule.totals.length > 0 && (
-            <tfoot className="border-t-[3px] border-double border-accent">
+            <tfoot className="border-t-[3px] border-double border-rule-control">
               {schedule.totals.map((line) => (
                 <tr key={line.label}>
                   <th scope="row" colSpan={columns - 2} className="px-2 py-1 font-semibold">

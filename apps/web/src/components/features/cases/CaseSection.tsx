@@ -16,9 +16,14 @@ export function CaseSection({
   const id = useId();
   const ref = useKeptFocus<HTMLElement>();
   return (
-    <section ref={ref} tabIndex={-1} aria-labelledby={id} className="flex flex-col gap-2 px-4 pt-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-accent pb-1">
-        <h2 id={id} className="text-sm font-semibold">
+    <section
+      ref={ref}
+      tabIndex={-1}
+      aria-labelledby={id}
+      className="flex flex-col gap-2.5 px-6 pt-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule-hair pb-1.5">
+        <h2 id={id} className="text-sm font-bold">
           {title}
         </h2>
         {actions}

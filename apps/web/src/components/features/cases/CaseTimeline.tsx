@@ -55,7 +55,9 @@ export function CaseTimeline({ caseId }: { caseId: number }) {
           {timeline.error.message}
         </Notice>
       )}
-      {data && data.data.length === 0 && <EmptyState title="No transactions to show." />}
+      {data && data.data.length === 0 && (
+        <EmptyState title="No transactions to show." className="py-2" />
+      )}
       {data && data.data.length > 0 && (
         <>
           <TransactionRows rows={data.data} />

@@ -45,7 +45,7 @@ export function AlertTable({
     <button
       type="button"
       onClick={() => onSort(value)}
-      className="inline-flex h-6 items-center gap-1 rounded-xs hover:text-ink"
+      className="inline-flex h-6 items-center gap-1 rounded-sm font-semibold tracking-[0.06em] uppercase hover:text-ink"
     >
       {label}
       {sort === value && <SortIcon />}
@@ -60,7 +60,7 @@ export function AlertTable({
       </caption>
       <thead>
         <tr>
-          <Th className="w-10 pl-4">
+          <Th className="w-10 pl-6">
             <span className="sr-only">Review state</span>
           </Th>
           <Th>Reference</Th>
@@ -80,8 +80,8 @@ export function AlertTable({
         {loading &&
           Array.from({ length: 12 }, (_, index) => (
             <tr key={index} aria-hidden="true">
-              <Td colSpan={8} className="px-4">
-                <div className="h-3 animate-pulse bg-selected" />
+              <Td colSpan={8} className="px-6">
+                <div className="h-3 animate-pulse rounded-full bg-band" />
               </Td>
             </tr>
           ))}
@@ -101,7 +101,7 @@ export function AlertTable({
                 open ? "bg-selected outline-2 outline-accent" : "bg-paper hover:bg-band"
               }`}
             >
-              <Td className="pl-4">
+              <Td className="pl-6">
                 <AlertStatusMark status={row.status} />
               </Td>
               <Td className="font-mono text-xs font-medium whitespace-nowrap">

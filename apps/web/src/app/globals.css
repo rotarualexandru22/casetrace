@@ -3,29 +3,41 @@
 /* Theme tokens: each colour carries its light and dark value; data-theme overrides the system. */
 :root {
   color-scheme: light dark;
-  --desk: light-dark(#eef1ef, #0f1613);
-  --paper: light-dark(#fbfcfb, #161f1b);
-  --band: light-dark(#f3f6f4, #1c2722);
-  --selected: light-dark(#dee9e3, #223a2f);
-  --ink: light-dark(#16231e, #e3ece7);
-  --ink-secondary: light-dark(#46554f, #a7bab0);
-  --rule-hair: light-dark(#cdd6d1, #2d3d35);
-  --rule-control: light-dark(#6b7b74, #6e857a);
-  --accent: light-dark(#1f4d3d, #8ac6aa);
-  --accent-hover: light-dark(#15372b, #a6d8c0);
-  --on-accent: light-dark(#f2f7f4, #0c1812);
-  --nav: light-dark(#1f4d3d, #10281e);
-  --nav-active: light-dark(#15372b, #1d4535);
-  --on-nav: light-dark(#f2f7f4, #eaf3ee);
-  --on-nav-muted: light-dark(#b7ccc2, #a9c4b7);
-  --red: light-dark(#972f28, #f29b91);
-  --red-wash: light-dark(#f7e7e4, #3b201e);
-  --on-red: light-dark(#f2f7f4, #230b09);
-  --blue: light-dark(#234a78, #9bc1ee);
-  --blue-wash: light-dark(#e4ecf5, #1b2e47);
-  --ochre: light-dark(#76520e, #dfba6c);
-  --ochre-wash: light-dark(#f5ecd5, #352b14);
-  --focus: light-dark(#1d5fbf, #8db8ff);
+  /* Porcelain work surfaces with midnight ink. */
+  --desk: light-dark(#f4f5f8, #0d1226);
+  --paper: light-dark(#ffffff, #151c36);
+  --band: light-dark(#eef0f5, #1b2341);
+  --selected: light-dark(#e3eafb, #22305c);
+  --ink: light-dark(#141b33, #e8ecf7);
+  --ink-secondary: light-dark(#4e566b, #a6afcb);
+  --rule-hair: light-dark(#dde0e8, #2a3354);
+  --rule-control: light-dark(#7a8197, #6e789a);
+
+  /* Cobalt: progress, the workflow line and the primary action. */
+  --accent: light-dark(#2c5fd3, #7fa2f5);
+  --accent-hover: light-dark(#1f4bb0, #9db8f8);
+  --on-accent: light-dark(#ffffff, #0d1226);
+
+  /* Midnight enamel shell. */
+  --nav: light-dark(#141b33, #0a0f21);
+  --nav-active: light-dark(#253056, #1d2648);
+  --on-nav: light-dark(#eef1f8, #eef1f8);
+  --on-nav-muted: light-dark(#a9b2ce, #a3adcb);
+  --nav-station: light-dark(#6b93f2, #7fa2f5);
+
+  /* Line inks with fixed jobs: scarlet exceptions, amber waiting, green done. */
+  --red: light-dark(#b8321d, #f2917f);
+  --red-wash: light-dark(#fbe7e3, #3a1c1a);
+  --on-red: light-dark(#ffffff, #1a0906);
+  --blue: light-dark(#2350be, #8fb0f7);
+  --blue-wash: light-dark(#e5ecfb, #1b2a52);
+  --ochre: light-dark(#8a5a00, #e9bd5c);
+  --ochre-wash: light-dark(#fcf1d6, #33290f);
+  --amber: light-dark(#e0a21b, #e9b13a);
+  --on-amber: #141b33;
+  --green: light-dark(#1f7a47, #7ccb98);
+  --green-wash: light-dark(#e2f3e8, #15301f);
+  --focus: light-dark(#2c5fd3, #9db8f8);
 }
 
 :root[data-theme="light"] {
@@ -34,6 +46,13 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+}
+
+/* Overpass draws its middle dot off-centre; this face supplies only that character. */
+@font-face {
+  font-family: "CT Middot";
+  src: local("Arial"), local("Helvetica"), local("Segoe UI");
+  unicode-range: U+00B7;
 }
 
 @theme inline {
@@ -52,6 +71,7 @@
   --color-nav-active: var(--nav-active);
   --color-on-nav: var(--on-nav);
   --color-on-nav-muted: var(--on-nav-muted);
+  --color-nav-station: var(--nav-station);
   --color-red: var(--red);
   --color-red-wash: var(--red-wash);
   --color-on-red: var(--on-red);
@@ -59,11 +79,18 @@
   --color-blue-wash: var(--blue-wash);
   --color-ochre: var(--ochre);
   --color-ochre-wash: var(--ochre-wash);
+  --color-amber: var(--amber);
+  --color-on-amber: var(--on-amber);
+  --color-green: var(--green);
+  --color-green-wash: var(--green-wash);
   --color-focus: var(--focus);
-  --font-sans: var(--font-source-sans), system-ui, sans-serif;
-  --font-serif: var(--font-source-serif), Georgia, serif;
-  --font-mono: var(--font-source-code), ui-monospace, monospace;
-  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.18);
+  --font-sans: "CT Middot", var(--font-overpass), system-ui, sans-serif;
+  --font-mono: var(--font-overpass-mono), ui-monospace, monospace;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.2;
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1.3;
+  --shadow-float: 0 8px 24px rgb(13 18 38 / 0.18);
 }
 
 @layer base {

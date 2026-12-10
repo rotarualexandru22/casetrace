@@ -14,9 +14,19 @@ export function DashboardSection({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2 px-4 pt-6">
-      <h2 id={id} className="border-b-2 border-accent pb-1 text-sm font-semibold">
-        {number}. {title}
+    <section aria-labelledby={id} className="flex flex-col gap-2.5 px-6 pt-6">
+      <h2
+        id={id}
+        className="relative flex items-center gap-2 border-b border-rule-hair pb-1.5 text-sm font-bold"
+      >
+        <span
+          aria-hidden="true"
+          className="grid size-5 place-items-center rounded-full bg-band text-xs text-ink-secondary"
+        >
+          {number}
+        </span>
+        <span className="sr-only">{number}. </span>
+        {title}
       </h2>
       <p className="max-w-[70ch] text-xs text-ink-secondary">{caption}</p>
       {children}

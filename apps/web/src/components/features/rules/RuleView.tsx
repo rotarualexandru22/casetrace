@@ -66,17 +66,17 @@ export function RuleView({ code }: { code: string }) {
         }
       />
       {slow && (
-        <div className="p-4">
+        <div className="px-6 py-4">
           <ServerNotice />
         </div>
       )}
       {query.isPending && (
-        <div className="p-4">
+        <div className="px-6 py-4">
           <Spinner label="Loading the rule" />
         </div>
       )}
       {query.isError && (
-        <div className="p-4">
+        <div className="px-6 py-4">
           <Notice tone="error" action={<Button onClick={() => void query.refetch()}>Retry</Button>}>
             {query.error.message}
           </Notice>
@@ -137,7 +137,7 @@ function RuleEditor({ rule, onReload }: { rule: RuleDetail; onReload: () => void
 
   return (
     <>
-      <DrawerSection number={1} title="Rule">
+      <DrawerSection inset="px-6" number={1} title="Rule">
         <p className="max-w-[70ch]">{rule.description}</p>
         <Facts
           items={[
@@ -147,7 +147,7 @@ function RuleEditor({ rule, onReload }: { rule: RuleDetail; onReload: () => void
         />
       </DrawerSection>
 
-      <DrawerSection number={2} title="Parameters">
+      <DrawerSection inset="px-6" number={2} title="Parameters">
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {
@@ -192,7 +192,7 @@ function RuleEditor({ rule, onReload }: { rule: RuleDetail; onReload: () => void
         </form>
       </DrawerSection>
 
-      <DrawerSection number={3} title="Dry run">
+      <DrawerSection inset="px-6" number={3} title="Dry run">
         {checked ? (
           <>
             {!current && (
@@ -207,7 +207,7 @@ function RuleEditor({ rule, onReload }: { rule: RuleDetail; onReload: () => void
         )}
       </DrawerSection>
 
-      <DrawerSection number={4} title="Save as a new version">
+      <DrawerSection inset="px-6" number={4} title="Save as a new version">
         <form
           className="flex max-w-2xl flex-col gap-2"
           onSubmit={(event) => {
@@ -256,7 +256,7 @@ function RuleEditor({ rule, onReload }: { rule: RuleDetail; onReload: () => void
         </form>
       </DrawerSection>
 
-      <DrawerSection number={5} title="Version history">
+      <DrawerSection inset="px-6" number={5} title="Version history">
         <VersionHistory rule={rule} />
       </DrawerSection>
       <div className="h-6 shrink-0" />

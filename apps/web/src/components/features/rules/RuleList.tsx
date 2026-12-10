@@ -35,17 +35,17 @@ export function RuleList() {
       />
       <div className="min-h-0 flex-1 overflow-auto">
         {slow && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <ServerNotice />
           </div>
         )}
         {(rules.isPending || performance.isPending) && !failed && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Spinner label="Loading the rules" />
           </div>
         )}
         {failed && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Notice
               tone="error"
               action={
@@ -68,7 +68,7 @@ export function RuleList() {
             <Table>
               <thead>
                 <tr>
-                  <Th>Rule</Th>
+                  <Th className="pl-6">Rule</Th>
                   <Th>Typology</Th>
                   <Th>Severity</Th>
                   <Th>Enabled</Th>
@@ -87,8 +87,8 @@ export function RuleList() {
                 {rules.data.data.map((rule) => {
                   const f = figures.get(rule.code);
                   return (
-                    <tr key={rule.code} className="hover:bg-selected">
-                      <Td>
+                    <tr key={rule.code} className="hover:bg-band">
+                      <Td className="pl-6">
                         <Link
                           href={`/rules/${rule.code}`}
                           className="font-mono text-xs font-medium underline"
@@ -114,7 +114,7 @@ export function RuleList() {
                 })}
               </tbody>
             </Table>
-            <p className="max-w-[70ch] px-4 py-3 text-xs text-ink-secondary">
+            <p className="max-w-[70ch] px-6 py-3 text-xs text-ink-secondary">
               Stored alerts of all versions. {PRECISION_NOTE} Labels are visible only here, and only
               as totals.
             </p>

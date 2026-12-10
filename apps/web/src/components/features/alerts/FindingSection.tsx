@@ -36,7 +36,7 @@ export function FindingSection({
         ]}
       />
       {detail?.closure && (
-        <div className="border border-accent bg-band p-3">
+        <div className="rounded-md border border-green/40 bg-green-wash p-3">
           <Facts
             items={[
               ["Cleared by", detail.closure.closedByName],

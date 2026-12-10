@@ -41,17 +41,17 @@ export function ReviewQueue() {
       />
       <div className="min-h-0 flex-1 overflow-auto">
         {slow && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <ServerNotice />
           </div>
         )}
         {query.isPending && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Spinner label="Loading the review queue" />
           </div>
         )}
         {query.isError && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Notice
               tone="error"
               action={<Button onClick={() => void query.refetch()}>Retry</Button>}
@@ -65,7 +65,7 @@ export function ReviewQueue() {
           <Table>
             <thead>
               <tr>
-                <Th>Case</Th>
+                <Th className="pl-6">Case</Th>
                 <Th>Customer</Th>
                 <Th>Proposed outcome</Th>
                 <Th>Priority</Th>
@@ -77,8 +77,8 @@ export function ReviewQueue() {
             </thead>
             <tbody>
               {data.data.map((row) => (
-                <tr key={row.caseId} className="hover:bg-selected">
-                  <Td className="whitespace-nowrap">
+                <tr key={row.caseId} className="hover:bg-band">
+                  <Td className="pl-6 whitespace-nowrap">
                     <Link
                       href={`/cases/${row.caseId}`}
                       className="font-mono text-xs font-medium underline"

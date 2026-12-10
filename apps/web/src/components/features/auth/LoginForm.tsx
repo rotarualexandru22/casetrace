@@ -112,7 +112,7 @@ export function LoginForm() {
           Sign in
         </Button>
       </form>
-      <section aria-labelledby="roles-heading" className="border-t-2 border-accent pt-3">
+      <section aria-labelledby="roles-heading" className="border-t border-rule-hair pt-4">
         <h2 id="roles-heading" className="mb-2 text-sm font-semibold">
           Demo roles
         </h2>

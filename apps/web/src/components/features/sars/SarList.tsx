@@ -75,7 +75,7 @@ export function SarList() {
       <div
         role="search"
         aria-label="Filter SARs"
-        className="flex flex-wrap items-end gap-2 border-b border-rule-hair bg-band px-4 py-2"
+        className="flex flex-wrap items-end gap-2 border-b border-rule-hair bg-desk px-6 pt-2.5 pb-3"
       >
         <Select
           id="sar-view"
@@ -101,12 +101,12 @@ export function SarList() {
       </div>
       <div className="min-h-0 flex-1 overflow-auto bg-paper">
         {slow && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <ServerNotice />
           </div>
         )}
         {sars.isError && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Notice
               tone="error"
               action={<Button onClick={() => void sars.refetch()}>Retry</Button>}
@@ -116,7 +116,7 @@ export function SarList() {
           </div>
         )}
         {sars.isPending && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Spinner label="Loading SARs" />
           </div>
         )}

@@ -23,7 +23,7 @@ export function ShortcutHelp({
   return (
     <Modal labelledBy="shortcut-title" onClose={onClose} className="m-auto w-96 max-w-[95vw]">
       <div className="flex flex-col gap-3 p-4">
-        <h2 id="shortcut-title" className="font-serif text-xl font-semibold">
+        <h2 id="shortcut-title" className="text-xl font-bold">
           Keyboard shortcuts
         </h2>
         <p className="text-ink-secondary">They work while a queue row has focus.</p>

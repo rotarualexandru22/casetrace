@@ -221,7 +221,7 @@ export function AlertQueue({ user }: { user: SessionUser }) {
           />
         </div>
         <QueueFilters state={state} rules={rules.data?.data ?? []} onChange={update} />
-        <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-rule-hair bg-paper px-4 py-1 text-xs text-ink-secondary">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 border-b border-rule-hair bg-paper px-6 py-1.5 text-xs text-ink-secondary">
           {ALERT_STATUSES.map((status) => (
             <AlertStatusMark key={status} status={status} showLabel />
           ))}
@@ -277,7 +277,7 @@ export function AlertQueue({ user }: { user: SessionUser }) {
       {drawer && docked && (
         <aside
           aria-labelledby={DRAWER_TITLE_ID}
-          className="w-[35rem] shrink-0 border-l-2 border-accent"
+          className="w-[35rem] shrink-0 border-l border-rule-hair"
         >
           {drawer}
         </aside>

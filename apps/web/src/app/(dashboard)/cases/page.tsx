@@ -9,7 +9,7 @@ export default function CasesPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-4">
+        <div className="px-6 py-4">
           <Spinner label="Loading cases" />
         </div>
       }

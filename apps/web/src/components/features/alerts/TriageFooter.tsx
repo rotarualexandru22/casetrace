@@ -121,7 +121,7 @@ export function TriageFooter({
         const next = event.relatedTarget;
         if (next && !event.currentTarget.contains(next)) held.current = false;
       }}
-      className="flex max-h-[70%] shrink-0 flex-wrap gap-2 overflow-auto border-t-2 border-accent bg-band px-4 py-3"
+      className="flex max-h-[70%] shrink-0 flex-wrap gap-2 overflow-auto border-t border-rule-hair bg-band px-5 py-3"
     >
       {actions()}
     </footer>

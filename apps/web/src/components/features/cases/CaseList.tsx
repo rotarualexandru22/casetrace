@@ -66,7 +66,7 @@ export function CaseList() {
       <div
         role="search"
         aria-label="Filter cases"
-        className="flex flex-wrap items-end gap-2 border-b border-rule-hair bg-band px-4 py-2"
+        className="flex flex-wrap items-end gap-2 border-b border-rule-hair bg-desk px-6 pt-2.5 pb-3"
       >
         <Select
           id="case-status"

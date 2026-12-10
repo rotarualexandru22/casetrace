@@ -4,6 +4,8 @@ import { LinkedCustomers } from "@/components/features/links/LinkedCustomers";
 import { linkApi } from "@/lib/link-api";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { WorkflowLine } from "@/components/features/workflow/WorkflowLine";
+import { caseStations } from "@/components/features/workflow/stations";
 import { InvestigationSection } from "@/components/features/investigation/InvestigationSection";
 import { CaseSubmissions } from "@/components/features/qa/CaseSubmissions";
 import { RfiSection } from "@/components/features/rfis/RfiSection";
@@ -91,6 +93,13 @@ export function CaseView({ caseId }: { caseId: number }) {
         role="region"
         aria-label="Case file"
       >
+        <div className="border-b border-rule-hair px-6 pt-4 pb-4">
+          <WorkflowLine
+            label="Where this case stands"
+            stations={caseStations(item)}
+            className="max-w-4xl"
+          />
+        </div>
         <div className="grid xl:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 xl:order-1">
             <CaseSars caseId={item.id} />

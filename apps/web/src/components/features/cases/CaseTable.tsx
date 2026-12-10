@@ -11,7 +11,7 @@ export function CaseTable({ rows, now }: { rows: CaseSummary[]; now: number }) {
     <Table>
       <thead>
         <tr>
-          <Th>Case</Th>
+          <Th className="pl-6">Case</Th>
           <Th>Customer</Th>
           <Th>State</Th>
           <Th>Priority</Th>
@@ -23,8 +23,8 @@ export function CaseTable({ rows, now }: { rows: CaseSummary[]; now: number }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.id} className="hover:bg-selected">
-            <Td className="whitespace-nowrap">
+          <tr key={row.id} className="hover:bg-band">
+            <Td className="pl-6 whitespace-nowrap">
               <Link href={`/cases/${row.id}`} className="font-mono text-xs font-medium underline">
                 {caseReference(row.id)}
               </Link>
