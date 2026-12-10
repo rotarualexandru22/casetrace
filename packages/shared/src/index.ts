@@ -3,6 +3,7 @@ export * from "./schemas/auth.js";
 export * from "./schemas/cases.js";
 export * from "./schemas/common.js";
 export * from "./schemas/customers.js";
+export * from "./schemas/dashboard.js";
 export * from "./schemas/health.js";
 export * from "./schemas/investigations.js";
 export * from "./schemas/rules.js";

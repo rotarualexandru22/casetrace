@@ -138,6 +138,7 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/cases/:id/submissions` | Signed in | Every submitted version with its review |
 | `GET /api/reviews` | Signed in | Cases waiting for QA, longest waiting first |
 | `POST /api/cases/:id/review` | QA, not owner or SAR author | Approve (closes the case) or return with reasons |
+| `GET /api/dashboard` | Signed in | Alerts per rule by status, open case ageing, due dates kept and missed, and dispositions, read from one snapshot |
 | `GET /api/cases/:id/audit` | Signed in | Audit trail of the case, its SARs and alerts |
 | `POST /api/cases/:id/rfis` | Analyst, owner | Record a request for information as sent |
 | `GET /api/cases/:id/rfis/:rfiId/activity` | Signed in | Account activity since the RFI |
@@ -156,6 +157,7 @@ Authentication uses a 15-minute JWT access token and a 7-day rotating refresh to
 - **Case workbench:** a case list with SLA and RFI indicators; a case page with the SARs, the alerts and their evidence, RFIs, notes, the transaction timeline with flagged payments highlighted and the customer profile.
 - **Rules (admin):** every rule with its version and backtest figures; a rule page with its parameters, a dry run comparing the values in use with the proposed ones, saving with a reason once the dry run is current, and the version history.
 - **Investigation and QA:** four steps (scope, red flags, analysis, decision), a QA queue and checklist, every submitted version, and the audit trail on the case page.
+- **Dashboard:** alerts per rule by status, open cases by age and priority, due dates kept and missed, and how alerts and cases were decided. Built as ruled schedules with plain CSS bars; each count opens its filtered list where one exists.
 - **Keyboard:** arrow keys or `j` / `k` move, `Enter` opens, `Esc` closes, `a` assigns, `x` closes as false positive, `?` lists the shortcuts. Single-letter keys can be switched off.
 - **Themes:** light and dark, following the system until chosen.
 - **Sessions:** an expired access token is renewed once and the request replayed. Pages are guarded in the browser, because the auth cookies are scoped to `/api`; the API enforces every permission.

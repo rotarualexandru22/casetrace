@@ -15,6 +15,21 @@ export function Th({ className = "", ...props }: ComponentProps<"th">) {
   );
 }
 
+// A row's first cell that names the row for screen readers, styled like a data cell.
+export function RowTh({
+  className = "",
+  strong = false,
+  ...props
+}: ComponentProps<"th"> & { strong?: boolean }) {
+  return (
+    <th
+      scope="row"
+      className={`h-8 border-b border-rule-hair px-2 py-1 text-left ${strong ? "font-semibold" : "font-normal"} ${className}`}
+      {...props}
+    />
+  );
+}
+
 export function Td({ className = "", ...props }: ComponentProps<"td">) {
   return <td className={`h-8 border-b border-rule-hair px-2 py-1 ${className}`} {...props} />;
 }

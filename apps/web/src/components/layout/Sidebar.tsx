@@ -7,6 +7,7 @@ import type { ComponentType } from "react";
 import {
   AlertsIcon,
   CasesIcon,
+  DashboardIcon,
   ReviewIcon,
   RulesIcon,
   SarsIcon,
@@ -27,6 +28,12 @@ const DESTINATIONS: Destination[] = [
   { href: "/alerts", label: "Alerts", roles: ["analyst", "qa", "admin"], icon: AlertsIcon },
   { href: "/sars", label: "SARs", roles: ["analyst", "qa", "admin"], icon: SarsIcon },
   { href: "/cases", label: "Cases", roles: ["analyst", "qa", "admin"], icon: CasesIcon },
+  {
+    href: "/dashboard",
+    label: "Dashboard",
+    roles: ["analyst", "qa", "admin"],
+    icon: DashboardIcon,
+  },
   { href: "/rules", label: "Rules", roles: ["admin"], icon: RulesIcon },
 ];
 
