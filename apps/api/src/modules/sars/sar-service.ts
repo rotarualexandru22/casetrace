@@ -64,12 +64,16 @@ export async function getSarPage(
 }
 
 // Discarded SARs are gone, and a draft exists only for the person writing it.
-export async function getSarDetail(ctx: AppContext, id: number, userId: number) {
+export async function requireVisibleSar(ctx: AppContext, id: number, userId: number) {
   const row = await findSar(ctx.db, id);
   const hidden =
     !row || row.status === "discarded" || (row.status === "draft" && row.authorId !== userId);
   if (hidden) throw HttpError.notFound("SAR not found.");
-  return toSarDetail(ctx, row);
+  return row;
+}
+
+export async function getSarDetail(ctx: AppContext, id: number, userId: number) {
+  return toSarDetail(ctx, await requireVisibleSar(ctx, id, userId));
 }
 
 // The SARs a case investigates, oldest first.

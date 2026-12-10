@@ -17,6 +17,7 @@ import { reviewCase } from "../reviews/review-service.js";
 import { getCaseSubmissions } from "../reviews/submission-view-service.js";
 import { submitToQa } from "../reviews/submission-service.js";
 import { getCaseSars } from "../sars/sar-service.js";
+import { getCaseLinks } from "../links/link-service.js";
 import { addAlerts, addNote, changePriority, startCase } from "./case-lifecycle-service.js";
 import { getCaseDetail, getCasePage, getCaseTransactions } from "./case-service.js";
 
@@ -86,10 +87,15 @@ export function createCaseController(ctx: AppContext) {
     res.json(await getCaseAudit(ctx, caseId, auditQuerySchema.parse(req.query)));
   };
 
+  const links: RequestHandler = async (req, res) => {
+    res.json(await getCaseLinks(ctx, parseIdParam(req.params.caseId)));
+  };
+
   return {
     list,
     detail,
     transactions,
+    links,
     sars,
     addCaseAlerts,
     start,

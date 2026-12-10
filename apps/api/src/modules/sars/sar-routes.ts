@@ -16,6 +16,7 @@ export function createSarRouter(ctx: AppContext): Router {
   router.post("/", writer, controller.create);
   router.post("/take-next", analyst, controller.takeNext);
   router.get("/:sarId", controller.detail);
+  router.get("/:sarId/links", controller.links);
   router.put("/:sarId", writer, controller.save);
   router.post("/:sarId/discard", writer, controller.discard);
   router.post("/:sarId/alerts/:alertId/remove", writer, controller.removeAlert);

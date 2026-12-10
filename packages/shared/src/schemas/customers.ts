@@ -32,6 +32,8 @@ export const customerSummarySchema = z.object({
   declaredActivity: z.string(),
   expectedMonthlyVolume: decimalAmountSchema,
   onboardedAt: isoDateTimeSchema,
+  // Home or registered office; the country is `country`. Missing until link data is loaded.
+  address: z.object({ line: z.string(), postalCode: z.string(), city: z.string() }).nullable(),
 });
 
 export type CustomerSummary = z.infer<typeof customerSummarySchema>;

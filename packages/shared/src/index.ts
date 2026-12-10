@@ -6,6 +6,7 @@ export * from "./schemas/customers.js";
 export * from "./schemas/dashboard.js";
 export * from "./schemas/health.js";
 export * from "./schemas/investigations.js";
+export * from "./schemas/links.js";
 export * from "./schemas/rules.js";
 export * from "./schemas/sars.js";
 export * from "./schemas/transactions.js";

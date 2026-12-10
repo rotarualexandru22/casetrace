@@ -9,10 +9,19 @@ import { HttpError } from "../../utils/http-error.js";
 import { toPage } from "../../utils/pagination.js";
 import { findCustomer, listAccounts, listCustomers } from "./customer-repository.js";
 
-type CustomerRow = Omit<CustomerSummary, "onboardedAt"> & { onboardedAt: Date };
+type CustomerRow = Omit<CustomerSummary, "onboardedAt" | "address"> & {
+  onboardedAt: Date;
+  addressLine: string | null;
+  postalCode: string | null;
+  city: string | null;
+};
 
-function toSummary(row: CustomerRow): CustomerSummary {
-  return { ...row, onboardedAt: row.onboardedAt.toISOString() };
+function toSummary({ addressLine, postalCode, city, ...row }: CustomerRow): CustomerSummary {
+  const address =
+    addressLine !== null && postalCode !== null && city !== null
+      ? { line: addressLine, postalCode, city }
+      : null;
+  return { ...row, address, onboardedAt: row.onboardedAt.toISOString() };
 }
 
 export async function getCustomerPage(
