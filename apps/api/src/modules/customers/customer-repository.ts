@@ -13,6 +13,9 @@ const summaryColumns = {
   declaredActivity: customers.declaredActivity,
   expectedMonthlyVolume: customers.expectedMonthlyVolume,
   onboardedAt: customers.onboardedAt,
+  addressLine: customers.addressLine,
+  postalCode: customers.postalCode,
+  city: customers.city,
 };
 
 // Builds the WHERE clause from the optional filters; every value is sent as a bind parameter.

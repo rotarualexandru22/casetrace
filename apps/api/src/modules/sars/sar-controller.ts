@@ -17,6 +17,7 @@ import {
   saveDraft,
   submitSar,
 } from "./sar-draft-service.js";
+import { getSarLinks } from "../links/link-service.js";
 import { getSarDetail, getSarPage } from "./sar-service.js";
 
 // Validates request input and turns service results into responses.
@@ -77,6 +78,10 @@ export function createSarController(ctx: AppContext) {
     res.json(await openCaseFromSar(ctx, parseIdParam(req.params.sarId), currentUser(res).id));
   };
 
+  const links: RequestHandler = async (req, res) => {
+    res.json(await getSarLinks(ctx, parseIdParam(req.params.sarId), currentUser(res).id));
+  };
+
   return {
     list,
     detail,
@@ -89,5 +94,6 @@ export function createSarController(ctx: AppContext) {
     takeNext,
     assign,
     openCase,
+    links,
   };
 }

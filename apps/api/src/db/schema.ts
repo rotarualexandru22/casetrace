@@ -24,6 +24,7 @@ import {
 export const customerType = pgEnum("customer_type", ["individual", "business"]);
 export const riskRating = pgEnum("risk_rating", ["low", "medium", "high"]);
 export const accountStatus = pgEnum("account_status", ["active", "dormant", "closed"]);
+export const relatedPartyRole = pgEnum("related_party_role", ["director", "owner"]);
 export const counterpartyType = pgEnum("counterparty_type", [
   "individual",
   "business",
@@ -113,11 +114,56 @@ export const customers = pgTable(
     // Declared expected monthly turnover: incoming plus outgoing amounts.
     expectedMonthlyVolume: numeric({ precision: 18, scale: 2 }).notNull(),
     onboardedAt: timestamp({ withTimezone: true }).notNull(),
+    // Home or registered office address, filled by the link data pass; the country is `country`.
+    addressLine: text(),
+    postalCode: text(),
+    city: text(),
     createdAt: createdAt(),
   },
   (t) => [
     check("customers_country_iso", sql`${t.country} ~ '^[A-Z]{2}$'`),
     check("customers_expected_volume_non_negative", sql`${t.expectedMonthlyVolume} >= 0`),
+    check(
+      "customers_address_complete",
+      sql`num_nonnulls(${t.addressLine}, ${t.postalCode}, ${t.city}) IN (0, 3)`,
+    ),
+  ],
+);
+
+// People behind business customers, such as directors and owners; one row per person.
+export const relatedParties = pgTable(
+  "related_parties",
+  {
+    id: id(),
+    name: text().notNull(),
+    birthDate: date({ mode: "string" }).notNull(),
+    country: char({ length: 2 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("related_parties_person_key").on(t.name, t.birthDate),
+    check("related_parties_country_iso", sql`${t.country} ~ '^[A-Z]{2}$'`),
+  ],
+);
+
+// The role a related party holds at a customer.
+export const customerRelatedParties = pgTable(
+  "customer_related_parties",
+  {
+    customerId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => customers.id),
+    relatedPartyId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => relatedParties.id),
+    role: relatedPartyRole().notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "customer_related_parties_pkey",
+      columns: [t.customerId, t.relatedPartyId, t.role],
+    }),
+    index("customer_related_parties_party_idx").on(t.relatedPartyId),
   ],
 );
 

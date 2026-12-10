@@ -19,6 +19,7 @@ export function createCaseRouter(ctx: AppContext): Router {
   router.get("/:caseId/sars", controller.sars);
   router.get("/:caseId/submissions", controller.submissions);
   router.get("/:caseId/audit", controller.audit);
+  router.get("/:caseId/links", controller.links);
   router.post("/:caseId/alerts", analyst, controller.addCaseAlerts);
   router.post("/:caseId/start", analyst, controller.start);
   router.post("/:caseId/priority", analyst, controller.priority);
