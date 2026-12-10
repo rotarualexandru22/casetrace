@@ -56,6 +56,12 @@ export const ReviewIcon = () => (
   </Icon>
 );
 
+export const RulesIcon = () => (
+  <Icon>
+    <path d="M3 4h10M3 8h10M3 12h10M6 2.5v3M10 6.5v3M5 10.5v3" />
+  </Icon>
+);
+
 export const SunIcon = () => (
   <Icon>
     <circle cx="8" cy="8" r="3" />

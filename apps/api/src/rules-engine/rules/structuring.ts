@@ -4,13 +4,26 @@ import { clampScore, customerFilter, decimal, euros, idList, queryRows } from ".
 import { defineRule } from "../types.js";
 
 const paramsSchema = z.object({
-  // Reporting threshold in euros; deposits at or above it are not structuring candidates.
-  thresholdEur: z.number().positive(),
-  // Lowest amount counted, as a share of the threshold (0.9 = from €9,000 when the threshold is €10,000).
-  lowerBoundRatio: z.number().gt(0).lt(1),
-  minDeposits: z.number().int().min(2),
-  windowDays: z.number().int().min(1).max(31),
-  channels: z.array(z.enum(["cash", "transfer", "p2p"])).min(1),
+  thresholdEur: z.number().int().min(1_000).max(100_000).meta({
+    title: "Reporting threshold",
+    unit: "EUR",
+    description: "Deposits at or above this amount are not structuring candidates.",
+  }),
+  lowerBoundRatio: z.number().min(0.5).lt(1).meta({
+    title: "Lowest amount counted",
+    unit: "share",
+    description: "Share of the threshold: 0.9 counts deposits from €9,000 when it is €10,000.",
+  }),
+  minDeposits: z.number().int().min(2).max(20).meta({
+    title: "Deposits needed",
+    unit: "count",
+    description: "Deposits in the band within the window that raise an alert.",
+  }),
+  windowDays: z.number().int().min(1).max(31).meta({ title: "Window", unit: "days" }),
+  channels: z
+    .array(z.enum(["cash", "transfer", "p2p"]))
+    .min(1)
+    .meta({ title: "Channels", description: "Deposit channels that count." }),
 });
 
 type Params = z.infer<typeof paramsSchema>;

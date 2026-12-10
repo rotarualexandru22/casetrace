@@ -4,7 +4,14 @@ import type { UserRole } from "@casetrace/shared";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType } from "react";
-import { AlertsIcon, CasesIcon, ReviewIcon, SarsIcon, WorkIcon } from "@/components/ui/icons";
+import {
+  AlertsIcon,
+  CasesIcon,
+  ReviewIcon,
+  RulesIcon,
+  SarsIcon,
+  WorkIcon,
+} from "@/components/ui/icons";
 
 interface Destination {
   href: string;
@@ -20,6 +27,7 @@ const DESTINATIONS: Destination[] = [
   { href: "/alerts", label: "Alerts", roles: ["analyst", "qa", "admin"], icon: AlertsIcon },
   { href: "/sars", label: "SARs", roles: ["analyst", "qa", "admin"], icon: SarsIcon },
   { href: "/cases", label: "Cases", roles: ["analyst", "qa", "admin"], icon: CasesIcon },
+  { href: "/rules", label: "Rules", roles: ["admin"], icon: RulesIcon },
 ];
 
 export function Sidebar({ role }: { role: UserRole }) {

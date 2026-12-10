@@ -108,6 +108,10 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/rules` | Signed in | Detection rules with their current parameters |
 | `POST /api/rules/runs` | Admin | Run the rules engine, optionally over `{ from, to }` |
 | `GET /api/rules/runs` | Admin | Recent engine runs |
+| `GET /api/rules/performance` | Admin | Backtest figures of the stored alerts, per rule |
+| `GET /api/rules/:code` | Admin | A rule with its parameter fields, defaults and version history |
+| `PUT /api/rules/:code/params` | Admin | Save new parameters as the next version `{ params, expectedVersion, reason }` |
+| `POST /api/rules/:code/dry-run` | Admin | Backtest stored and proposed `{ params }` without writing alerts |
 | `GET /api/alerts` | Signed in | Paginated alerts; filters `status`, `ruleCode`, `typology`, `customerId`, `minScore`, `assignee` (`me`, `none`), `periodFrom`, `periodTo`; sort `score` or `activity` |
 | `GET /api/alerts/:id` | Signed in | One alert with its evidence, flagged transactions and closure |
 | `POST /api/alerts/:id/assign` | Analyst | Take ownership of an unreviewed alert; `409` if already taken |
@@ -140,7 +144,7 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `POST /api/cases/:id/rfis/:rfiId/reminders`, `/response`, `/decision` | Analyst, owner | Record a due reminder, a reply, or the outcome |
 | `POST /api/cases/:id/rfis/:rfiId/simulate-reply`, `/fast-forward` | Analyst, owner | Demo controls |
 
-Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts, alert triage, every SAR, case and RFI change and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
+Authentication uses a 15-minute JWT access token and a 7-day rotating refresh token, both in httpOnly cookies. Reusing a rotated refresh token ends the whole session. Passwords are hashed with Argon2id. Logins, logouts, alert triage, every SAR, case, RFI and rule parameter change, rule dry runs and suspicious token reuse are written to an append-only audit log; the database rejects any update or delete on it.
 
 ## Web app
 
@@ -150,6 +154,7 @@ Authentication uses a 15-minute JWT access token and a 7-day rotating refresh to
 - **Triage:** analysts assign, release and close alerts as false positives, write a SAR from them or add them to their open case.
 - **SARs:** a queue and lists, a draft editor prefilled from customer and alert data, and referrals recorded and assigned by admins.
 - **Case workbench:** a case list with SLA and RFI indicators; a case page with the SARs, the alerts and their evidence, RFIs, notes, the transaction timeline with flagged payments highlighted and the customer profile.
+- **Rules (admin):** every rule with its version and backtest figures; a rule page with its parameters, a dry run comparing the values in use with the proposed ones, saving with a reason once the dry run is current, and the version history.
 - **Investigation and QA:** four steps (scope, red flags, analysis, decision), a QA queue and checklist, every submitted version, and the audit trail on the case page.
 - **Keyboard:** arrow keys or `j` / `k` move, `Enter` opens, `Esc` closes, `a` assigns, `x` closes as false positive, `?` lists the shortcuts. Single-letter keys can be switched off.
 - **Themes:** light and dark, following the system until chosen.
@@ -202,6 +207,8 @@ All service levels and timings are invented demo values, not regulatory deadline
 
 Each rule is a TypeScript module with a Zod schema for its parameters and a parameterised SQL query that returns hits with evidence (a plain-language summary, the metrics, the thresholds used and the transactions involved). Thresholds are stored per rule in the database and versioned. The engine runs every enabled rule in one database transaction; each alert has a rule-specific dedupe key with a unique constraint, so running the engine again never duplicates an alert. An advisory lock allows only one run at a time.
 
+Default thresholds (admins can tune them, see below):
+
 | Rule | Fires when | Red flags from |
 |---|---|---|
 | Structuring | 3+ cash deposits between €9,000 and €9,999.99 within 7 days | [Reg. (EU) 2018/1672](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32018R1672), [AMLR (EU) 2024/1624](https://eur-lex.europa.eu/eli/reg/2024/1624/oj), [EBA risk factor guidelines](https://www.eba.europa.eu/legacy/regulation-and-policy/regulatory-activities/anti-money-laundering-and-countering-financing-1) |
@@ -213,6 +220,12 @@ Each rule is a TypeScript module with a Zod schema for its parameters and a para
 | P2P crypto | 8+ P2P inflows of up to €1,000 with crypto references within 7 days, then a transfer to a crypto exchange | [FATF virtual asset red flags](https://www.fatf-gafi.org/en/publications/Methodsandtrends/Virtual-assets-red-flag-indicators.html), [FATF stablecoins and unhosted wallets](https://www.fatf-gafi.org/en/publications/Virtualassets/targeted-report-stablecoins-unhosted-wallets.html) |
 
 On the synthetic dataset every injected customer is caught by the rule for its typology, and customers without an injected typology are flagged only by the deliberate look-alikes; a test checks both against the hidden labels on every CI run. Window arithmetic is done in hours or explicit UTC calendar units, so results do not depend on the database time zone. Alert evidence is a snapshot: later runs never rewrite it.
+
+### Tuning and backtesting
+
+Admins change a rule's parameters on its page. The form is generated from the rule's own Zod schema (exported as JSON Schema), so it shows the same bounds the API enforces. Saving needs the version the admin started from (a stale one returns `409`) and a reason; it writes the next version to an append-only history and the audit log. New alerts carry the version that raised them; existing alerts and decided red flags never change. Saving does not run the engine. Saves and dry runs are limited to 20 a minute per account, because the demo admin account is public.
+
+A dry run executes the rule with the stored and the proposed parameters over the synthetic year inside a read-only transaction, one at a time, and compares the hits with the hidden labels per customer: true positives (labelled with the rule's typology), other typology, false positives (no label), precision ((true + other) / flagged) and recall (true / labelled). It also counts the hits whose dedupe key is new, i.e. the alerts a real run would add. Only these totals leave the database, and only for admins.
 
 ## Deployment
 

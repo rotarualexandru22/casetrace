@@ -59,6 +59,7 @@ export const ruleSchema = z.object({
   enabled: z.boolean(),
   version: z.number().int(),
   params: z.record(z.string(), z.unknown()),
+  updatedAt: isoDateTimeSchema,
 });
 
 export type Rule = z.infer<typeof ruleSchema>;

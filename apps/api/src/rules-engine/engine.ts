@@ -23,7 +23,8 @@ export interface RuleRunSummary {
   rules: { code: string; version: number; hits: number; created: number }[];
 }
 
-// Inserts any rule from the registry that is not in the database yet, with its default params.
+// Inserts any rule from the registry that is not in the database yet, with its default params
+// recorded as its first version.
 export async function ensureRules(db: DbOrTx): Promise<void> {
   await db
     .insert(rules)
@@ -38,6 +39,13 @@ export async function ensureRules(db: DbOrTx): Promise<void> {
       })),
     )
     .onConflictDoNothing({ target: rules.code });
+  await db.execute(sql`
+    INSERT INTO rule_versions (rule_id, version, params, reason)
+    SELECT r.id, r.version, r.params, 'Default parameters.'
+    FROM rules r
+    WHERE NOT EXISTS (SELECT 1 FROM rule_versions v WHERE v.rule_id = r.id)
+    ON CONFLICT (rule_id, version) DO NOTHING
+  `);
 }
 
 // Runs every enabled rule over the window. All alerts of a run are written in one transaction,
