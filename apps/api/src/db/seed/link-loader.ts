@@ -77,12 +77,23 @@ export async function loadLinkData(
       })
       .from(relatedParties);
     const partyIds = new Map(parties.map((p) => [`${p.name}|${p.birthDate}`, p.id]));
-    const roleRows = links.roles.map((role) => {
-      const party = links.parties[role.partyIndex]!;
-      const relatedPartyId = partyIds.get(`${party.name}|${party.birthDate}`);
-      if (relatedPartyId === undefined) throw new Error(`Related party ${role.partyIndex} missing`);
-      return { customerId: role.customerIndex + 1, relatedPartyId, role: role.role };
-    });
+    // Customers that already have any director or owner on record keep exactly those.
+    const withRoles = new Set(
+      (
+        await tx
+          .selectDistinct({ customerId: customerRelatedParties.customerId })
+          .from(customerRelatedParties)
+      ).map((r) => r.customerId),
+    );
+    const roleRows = links.roles
+      .filter((role) => !withRoles.has(role.customerIndex + 1))
+      .map((role) => {
+        const party = links.parties[role.partyIndex]!;
+        const relatedPartyId = partyIds.get(`${party.name}|${party.birthDate}`);
+        if (relatedPartyId === undefined)
+          throw new Error(`Related party ${role.partyIndex} missing`);
+        return { customerId: role.customerIndex + 1, relatedPartyId, role: role.role };
+      });
     const addedRoles = roleRows.length
       ? await tx
           .insert(customerRelatedParties)

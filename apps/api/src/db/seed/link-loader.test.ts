@@ -19,7 +19,7 @@ const links = generateLinkData(full);
 describe("loadLinkData", () => {
   let admin: pg.Client;
   let db: Db;
-  let close: () => Promise<void>;
+  let close: (() => Promise<void>) | undefined;
   let dbName: string;
 
   beforeAll(async () => {
@@ -39,7 +39,7 @@ describe("loadLinkData", () => {
   });
 
   afterAll(async () => {
-    await close();
+    await close?.();
     await admin.query(`DROP DATABASE IF EXISTS ${admin.escapeIdentifier(dbName)} WITH (FORCE)`);
     await admin.end();
   });
@@ -106,5 +106,26 @@ describe("loadLinkData", () => {
       relatedParties: links.parties.length,
       roles: links.roles.length,
     });
+  });
+
+  it("leaves a customer's recorded roles as they are when one is removed", async () => {
+    const indexes = links.roles.map((r) => r.customerIndex);
+    const customerId = indexes.find((i, at) => indexes.indexOf(i) !== at)! + 1;
+    const before = await db
+      .select()
+      .from(customerRelatedParties)
+      .where(eq(customerRelatedParties.customerId, customerId));
+    expect(before).toHaveLength(2);
+    await db
+      .delete(customerRelatedParties)
+      .where(eq(customerRelatedParties.customerId, customerId));
+    await db.insert(customerRelatedParties).values(before[0]!);
+
+    expect((await loadLinkData(db, dataset, links)).roles).toBe(0);
+    const [after] = await db
+      .select({ n: count() })
+      .from(customerRelatedParties)
+      .where(eq(customerRelatedParties.customerId, customerId));
+    expect(after!.n).toBe(1);
   });
 });

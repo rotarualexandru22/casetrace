@@ -92,7 +92,10 @@ export function generateLinkData(dataset: Dataset, seed = LINK_SEED): LinkData {
   }
 
   // Money mules recruited in the same country share a flat.
-  const mules = customers.filter((c) => MULE_TYPOLOGIES.includes(labels.get(c.index)!));
+  const mules = customers.filter((c) => {
+    const typology = labels.get(c.index);
+    return typology !== undefined && MULE_TYPOLOGIES.includes(typology);
+  });
   for (const country of [...new Set(mules.map((m) => m.country))].sort()) {
     share(mules.filter((m) => m.country === country).map((m) => m.index));
   }
@@ -154,7 +157,10 @@ export function generateLinkData(dataset: Dataset, seed = LINK_SEED): LinkData {
       roles.push({ customerIndex: business.index, partyIndex: nominee, role: "director" });
       continue;
     }
-    const director = founded.includes(business.index) ? founder : newPerson(business.country);
+    const director =
+      founded.length === 2 && founded.includes(business.index)
+        ? founder
+        : newPerson(business.country);
     roles.push({ customerIndex: business.index, partyIndex: director, role: "director" });
     const owner =
       rng.number.float() < SEPARATE_OWNER_SHARE ? newPerson(business.country) : director;

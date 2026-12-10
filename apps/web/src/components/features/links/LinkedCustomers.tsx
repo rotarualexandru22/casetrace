@@ -47,8 +47,8 @@ export function LinkedCustomers({
                 <span className="font-semibold">{customer.name}</span>
               </p>
               <p className="text-ink-secondary">
-                {capitalize(customer.type)} · {countryName(customer.country)} · risk rating{" "}
-                {customer.riskRating} · {customer.openAlerts} open{" "}
+                {capitalize(customer.type)} · {countryName(customer.country)} ·{" "}
+                {capitalize(customer.riskRating)} risk ·{customer.openAlerts} open{" "}
                 {customer.openAlerts === 1 ? "alert" : "alerts"}
               </p>
               {customer.case && (

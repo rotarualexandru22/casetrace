@@ -1,5 +1,5 @@
 import { customerLinksSchema, type CustomerLinks, type LinkedCustomer } from "@casetrace/shared";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { randomInt } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -22,6 +22,8 @@ describe("linked customers", () => {
   let analyst2: Agent;
   let qa: Agent;
   let makeAlerts: Awaited<ReturnType<typeof alertFactory>>;
+  // Label rows this file adds, removed afterwards so other files see only their own.
+  const labelled: number[] = [];
 
   beforeAll(async () => {
     t = createTestApp();
@@ -34,6 +36,9 @@ describe("linked customers", () => {
   });
 
   afterAll(async () => {
+    if (labelled.length) {
+      await t.ctx.db.delete(syntheticLabels).where(inArray(syntheticLabels.customerId, labelled));
+    }
     await t.close();
   });
 
@@ -110,8 +115,12 @@ describe("linked customers", () => {
     const supplier = await makeCounterparty(t.ctx.db);
     const popular = await makeCounterparty(t.ctx.db);
     const utility = await makeCounterparty(t.ctx.db, { type: "utility_provider" });
-    const pay = (accountId: number, counterpartyId: number, amount: string, direction = "out") =>
-      ({ accountId, counterpartyId, amount, direction, at: "2026-03-02T10:00:00Z" }) as const;
+    const pay = (
+      accountId: number,
+      counterpartyId: number,
+      amount: string,
+      direction: "in" | "out" = "out",
+    ) => ({ accountId, counterpartyId, amount, direction, at: "2026-03-02T10:00:00Z" });
 
     await addTransactions(t.ctx.db, [
       pay(subject!.accountId, supplier, "1200.50"),
@@ -145,6 +154,7 @@ describe("linked customers", () => {
     await setAddress(customerId, street, "20095");
     await setAddress(subject.customerId, street, "20095");
     await t.ctx.db.insert(syntheticLabels).values({ customerId, typology: "structuring" });
+    labelled.push(customerId);
 
     // A draft SAR about the subject, readable by its author only.
     const draft = await analyst

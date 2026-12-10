@@ -47,7 +47,7 @@ export const linkedCustomerSchema = z.object({
   riskRating: riskRatingSchema,
   // Unreviewed or in review.
   openAlerts: z.number().int().min(0),
-  // The open case if there is one, otherwise the latest closed one.
+  // The open case if there is one, otherwise the most recently opened one.
   case: z.object({ id: z.number().int(), status: caseStatusSchema }).nullable(),
   reasons: z.array(linkReasonSchema).min(1),
 });

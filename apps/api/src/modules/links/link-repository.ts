@@ -5,13 +5,17 @@ import type { DbOrTx } from "../../db/client.js";
 import { cases, customers } from "../../db/schema.js";
 import { queryRows } from "../../rules-engine/sql-helpers.js";
 
-// More links than this are cut off; the planted data stays far below it.
-const MAX_REASON_ROWS = 200;
+// Linked customers beyond this are left out whole; the planted data stays far below it.
+export const MAX_LINKED_CUSTOMERS = 50;
 
-// Compares addresses the way people write them: spacing and case ignored, postcode without spaces.
-const normalLine = (column: string) =>
-  sql.raw(`lower(regexp_replace(btrim(${column}), '\\s+', ' ', 'g'))`);
-const normalCode = (column: string) => sql.raw(`upper(replace(${column}, ' ', ''))`);
+// Compares addresses as people write them: any whitespace collapsed, case ignored, postcode
+// without whitespace. Only these fixed column names reach `sql.raw`.
+type AddressColumn = "c.address_line" | "s.address_line";
+type PostcodeColumn = "c.postal_code" | "s.postal_code";
+const normalLine = (column: AddressColumn) =>
+  sql.raw(`lower(btrim(regexp_replace(${column}, '[[:space:]]+', ' ', 'g')))`);
+const normalCode = (column: PostcodeColumn) =>
+  sql.raw(`upper(regexp_replace(${column}, '[[:space:]]', '', 'g'))`);
 
 const linkRow = z.object({
   customer_id: z.coerce.number().int(),
@@ -107,23 +111,27 @@ export function selectLinks(db: DbOrTx, customerId: number) {
         JOIN counterparties cp ON cp.id = f.counterparty_id
         WHERE f.customer_id <> ${customerId}
           AND cp.type NOT IN ('utility_provider', 'tax_authority')
+      ),
+      ranked AS (
+        SELECT r.*, dense_rank() OVER (ORDER BY r.customer_id) AS position FROM reasons r
       )
       SELECT r.customer_id, r.kind, r.detail,
              c.name, c.type, c.country, c.risk_rating,
              (SELECT COUNT(*) FROM alerts a
               WHERE a.customer_id = c.id AND a.status IN ('open', 'in_review')) AS open_alerts,
              lc.id AS case_id, lc.status AS case_status
-      FROM reasons r
+      FROM ranked r
       JOIN customers c ON c.id = r.customer_id
       LEFT JOIN LATERAL (
         SELECT k.id, k.status
         FROM cases k
         WHERE k.customer_id = c.id
-        ORDER BY (k.status NOT IN ('closed_reviewed', 'closed_escalated')) DESC, k.opened_at DESC
+        ORDER BY (k.status NOT IN ('closed_reviewed', 'closed_escalated')) DESC,
+                 k.opened_at DESC, k.id DESC
         LIMIT 1
       ) lc ON TRUE
+      WHERE r.position <= ${MAX_LINKED_CUSTOMERS}
       ORDER BY r.customer_id, r.kind
-      LIMIT ${MAX_REASON_ROWS}
     `,
     linkRow,
   );
