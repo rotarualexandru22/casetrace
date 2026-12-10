@@ -20,7 +20,7 @@ import type { Triage } from "./use-triage";
 
 export const DRAWER_TITLE_ID = "alert-drawer-title";
 
-// The working paper for one alert. The queue row, when known, fills the heading while it loads.
+// The evidence for one alert. The queue row, when known, fills the heading while it loads.
 export function AlertDrawer({
   alertId,
   row,

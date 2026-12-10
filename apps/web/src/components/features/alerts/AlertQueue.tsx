@@ -285,11 +285,12 @@ export function AlertQueue({ user }: { user: SessionUser }) {
           {drawer}
         </aside>
       )}
+      {/* Below the top bar, so the role and sign-out stay in view. */}
       {drawer && !docked && (
         <Modal
           labelledBy={DRAWER_TITLE_ID}
           onClose={dismiss}
-          className="m-0 ml-auto h-dvh max-h-dvh w-[35rem] max-w-full"
+          className="mt-11 mr-0 mb-0 ml-auto h-[calc(100dvh-2.75rem)] max-h-[calc(100dvh-2.75rem)] w-[35rem] max-w-full"
         >
           {drawer}
         </Modal>

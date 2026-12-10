@@ -64,7 +64,7 @@ export function SarView({ sarId }: { sarId: number }) {
   const filed = sar.submittedAt ? ` · filed ${formatDate(sar.submittedAt)}` : "";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title={`${sarReference(sar.id)} · ${sar.customer.name}`}
         context={`${SAR_STATUS_LABELS[sar.status]} · from ${SAR_SOURCE_LABELS[sar.source]}${sar.authorName ? ` (${sar.authorName})` : ""}${filed}`}

@@ -69,7 +69,7 @@ export function caseStations(item: {
     alertCount > 0
       ? { label: "Alert", state: "done", note: plural(alertCount, "alert") }
       : { label: "Alert", state: "off", note: "Referral" };
-  const sar: Station = { label: "SAR", state: "done" };
+  const sar: Station = { label: "SAR", state: "done", note: "Filed" };
 
   let caseStation: Station;
   let rfi: Station;
@@ -103,7 +103,7 @@ export function caseStations(item: {
       ? { label: "QA review", state: "current", note: "Awaiting QA" }
       : closed
         ? { label: "QA review", state: "ended", note: CASE_STATUS_LABELS[status] }
-        : { label: "QA review", state: "next" };
+        : { label: "QA review", state: "next", note: "Four-eyes review" };
 
   return [alert, sar, caseStation, rfi, qa];
 }

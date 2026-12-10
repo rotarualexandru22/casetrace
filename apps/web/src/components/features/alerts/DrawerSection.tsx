@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 
-// A numbered section of the working paper; the numbers give the reading order.
+// A numbered section of the evidence; the numbers give the reading order.
 export function DrawerSection({
   number,
   title,

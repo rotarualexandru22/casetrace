@@ -10,12 +10,28 @@ const SR_STATE: Record<StationState, string> = {
 
 // The station marker: filled when passed, ringed when current, hollow ahead, green where the line ends.
 const DOT: Record<StationState, string> = {
-  done: "size-3 bg-accent ring-2 ring-paper",
-  current: "size-4 border-[3px] border-accent bg-paper ring-4 ring-accent/20",
-  next: "size-3 border-2 border-rule-control bg-paper",
-  ended: "size-4 border-[3px] border-green bg-paper ring-4 ring-green/20",
-  off: "size-3 border-2 border-dashed border-rule-hair bg-band",
+  done: "bg-accent ring-2 ring-paper",
+  current: "border-accent bg-paper ring-accent/20",
+  next: "border-2 border-rule-control bg-paper",
+  ended: "border-green bg-paper ring-green/20",
+  off: "border-2 border-dashed border-rule-hair bg-band",
 };
+
+// Two scales: a compact strip for the alert drawer, and the full line that heads a case or SAR.
+const SCALE = {
+  strip: {
+    row: "h-[1.125rem]",
+    track: "top-[0.4375rem] h-1",
+    label: "text-label",
+    dot: { small: "size-3", large: "size-4 border-[3px] ring-4" },
+  },
+  full: {
+    row: "h-7",
+    track: "top-[0.6875rem] h-1.5",
+    label: "text-xs",
+    dot: { small: "size-4", large: "size-6 border-4 ring-[6px]" },
+  },
+} as const;
 
 const reached = (state: StationState) =>
   state === "done" || state === "current" || state === "ended";
@@ -24,12 +40,15 @@ const reached = (state: StationState) =>
 export function WorkflowLine({
   label,
   stations,
+  size = "strip",
   className = "",
 }: {
   label: string;
   stations: Station[];
+  size?: keyof typeof SCALE;
   className?: string;
 }) {
+  const scale = SCALE[size];
   // A skipped station between two reached ones lets the line pass through.
   const hit = stations.map((station) => reached(station.state));
   const lit = stations.map(
@@ -64,23 +83,27 @@ export function WorkflowLine({
             {index > 0 && (
               <span
                 aria-hidden="true"
-                className={`absolute top-[0.4375rem] right-1/2 left-0 h-1 transition-colors duration-200 ${into ? "bg-accent" : "bg-rule-hair"}`}
+                className={`absolute right-1/2 left-0 ${scale.track} transition-colors duration-200 ${into ? "bg-accent" : "bg-rule-hair"}`}
               />
             )}
             {index < stations.length - 1 && (
               <span
                 aria-hidden="true"
-                className={`absolute top-[0.4375rem] right-0 left-1/2 h-1 transition-colors duration-200 ${onward ? "bg-accent" : "bg-rule-hair"}`}
+                className={`absolute right-0 left-1/2 ${scale.track} transition-colors duration-200 ${onward ? "bg-accent" : "bg-rule-hair"}`}
               />
             )}
-            <span className="relative grid h-[1.125rem] place-items-center">
+            <span className={`relative grid place-items-center ${scale.row}`}>
               <span
                 aria-hidden="true"
-                className={`block rounded-full transition-[background-color,border-color] duration-200 ${DOT[station.state]}`}
+                className={`block rounded-full transition-[background-color,border-color] duration-200 ${
+                  station.state === "current" || station.state === "ended"
+                    ? scale.dot.large
+                    : scale.dot.small
+                } ${DOT[station.state]}`}
               />
             </span>
             <span
-              className={`text-label font-bold tracking-[0.06em] uppercase ${station.state === "off" ? "text-ink-secondary" : ""}`}
+              className={`${scale.label} font-bold tracking-[0.06em] uppercase ${station.state === "off" ? "text-ink-secondary" : ""}`}
             >
               {station.label}
               <span className="sr-only">, {SR_STATE[station.state]}</span>

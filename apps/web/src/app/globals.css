@@ -115,7 +115,7 @@
     outline-offset: 2px;
   }
 
-  /* The focus colour is too faint on the green sidebar. */
+  /* The focus colour is too faint on the midnight shell. */
   .on-nav :focus-visible {
     outline-color: var(--on-nav);
   }
@@ -131,7 +131,7 @@
   }
 
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.45);
+    background: rgb(13 18 38 / 0.5);
   }
 }
 

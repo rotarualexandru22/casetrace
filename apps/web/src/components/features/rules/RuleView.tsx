@@ -48,7 +48,7 @@ export function RuleView({ code }: { code: string }) {
   const rule = query.data;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-paper">
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <PageHeader
         title={rule?.name ?? "Rule"}
         context={
@@ -83,7 +83,11 @@ export function RuleView({ code }: { code: string }) {
         </div>
       )}
       {/* A saved version remounts the editor, so the form starts from the new values. */}
-      {rule && <RuleEditor key={rule.version} rule={rule} onReload={() => void query.refetch()} />}
+      {rule && (
+        <div className="mx-6 mt-4 mb-8 rounded-md border border-rule-hair bg-paper">
+          <RuleEditor key={rule.version} rule={rule} onReload={() => void query.refetch()} />
+        </div>
+      )}
     </div>
   );
 }

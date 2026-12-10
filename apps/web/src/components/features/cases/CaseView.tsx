@@ -72,7 +72,7 @@ export function CaseView({ caseId }: { caseId: number }) {
     ["open", "in_progress", "pending_rfi"].includes(item.status);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title={`${caseReference(item.id)} · ${item.customer.name}`}
         context={`${CASE_STATUS_LABELS[item.status]} · owner ${item.assigneeName} · opened ${formatDate(item.openedAt)} · due ${formatDate(item.slaDueAt)}`}
@@ -88,20 +88,16 @@ export function CaseView({ caseId }: { caseId: number }) {
       />
       <CaseActions item={item} user={user} save={save} />
       <div
-        className="min-h-0 flex-1 overflow-auto pb-8"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 pt-4 pb-8"
         tabIndex={0}
         role="region"
         aria-label="Case file"
       >
-        <div className="border-b border-rule-hair px-6 pt-4 pb-4">
-          <WorkflowLine
-            label="Where this case stands"
-            stations={caseStations(item)}
-            className="max-w-4xl"
-          />
+        <div className="rounded-md border border-rule-hair bg-paper px-6 pt-5 pb-4">
+          <WorkflowLine label="Where this case stands" stations={caseStations(item)} size="full" />
         </div>
-        <div className="grid xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="min-w-0 xl:order-1">
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="min-w-0 rounded-md border border-rule-hair bg-paper pb-6 xl:order-1">
             <CaseSars caseId={item.id} />
             {canWork && item.status !== "open" && <InvestigationSection item={item} save={save} />}
             <CaseSubmissions item={item} user={user} save={save} />
@@ -113,7 +109,7 @@ export function CaseView({ caseId }: { caseId: number }) {
           </div>
           <aside
             aria-label="Subject"
-            className="min-w-0 xl:order-2 xl:border-l xl:border-rule-hair"
+            className="min-w-0 rounded-md border border-rule-hair bg-paper pb-6 xl:order-2"
           >
             <CaseProfile profile={item.profile} />
             <LinkedCustomers

@@ -28,12 +28,12 @@ export function RuleList() {
   const figures = new Map(performance.data?.data.map((row) => [row.code, row.figures]));
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title="Rules"
         context="Thresholds in use, and how the stored alerts score against the synthetic labels."
       />
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto bg-paper">
         {slow && (
           <div className="px-6 py-4">
             <ServerNotice />

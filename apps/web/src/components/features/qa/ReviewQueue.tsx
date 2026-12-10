@@ -34,12 +34,12 @@ export function ReviewQueue() {
   const data = query.data;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title="QA review"
         context="Cases waiting for a decision, longest waiting first."
       />
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto bg-paper">
         {slow && (
           <div className="px-6 py-4">
             <ServerNotice />

@@ -40,6 +40,7 @@ describe("caseStations", () => {
     const stations = caseStations({ ...base, alertCount: 0, status: "in_progress" });
     expect(states(stations)).toEqual(["off", "done", "current", "next", "next"]);
     expect(stations[0]?.note).toBe("Referral");
+    expect(stations.every((station) => station.note)).toBe(true);
   });
 
   it("puts a case waiting on a reply at the RFI station", () => {

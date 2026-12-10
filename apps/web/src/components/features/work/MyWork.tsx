@@ -78,42 +78,46 @@ export function MyWork() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title="My work"
         context="Finish open cases first, by due date; then take new work."
         actions={<TakeNextButton />}
       />
-      <div className="min-h-0 flex-1 overflow-auto pb-8">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 pt-4 pb-8">
         {slow && (
-          <div className="px-6 py-4">
+          <div>
             <ServerNotice />
           </div>
         )}
-        <CaseSection title={`Open cases (${cases.data?.total ?? 0})`}>
-          <Loaded query={cases} label="cases">
-            {rows.length ? (
-              <div className="-mx-6">
-                <CaseTable rows={rows} now={cases.dataUpdatedAt} />
-              </div>
-            ) : (
-              <p className="text-ink-secondary">No case is waiting for you.</p>
-            )}
-          </Loaded>
-        </CaseSection>
-        <CaseSection title={`SARs to open or finish (${sars.data?.total ?? 0})`}>
-          <Loaded query={sars} label="SARs">
-            {waiting.length ? (
-              <div className="-mx-6">
-                <SarTable rows={waiting} />
-              </div>
-            ) : (
-              <p className="text-ink-secondary">
-                No SAR is waiting for you. Take the next one from the queue.
-              </p>
-            )}
-          </Loaded>
-        </CaseSection>
+        <div className="rounded-md border border-rule-hair bg-paper pb-4">
+          <CaseSection title={`Open cases (${cases.data?.total ?? 0})`}>
+            <Loaded query={cases} label="cases">
+              {rows.length ? (
+                <div className="-mx-6">
+                  <CaseTable rows={rows} now={cases.dataUpdatedAt} />
+                </div>
+              ) : (
+                <p className="text-ink-secondary">No case is waiting for you.</p>
+              )}
+            </Loaded>
+          </CaseSection>
+        </div>
+        <div className="rounded-md border border-rule-hair bg-paper pb-4">
+          <CaseSection title={`SARs to open or finish (${sars.data?.total ?? 0})`}>
+            <Loaded query={sars} label="SARs">
+              {waiting.length ? (
+                <div className="-mx-6">
+                  <SarTable rows={waiting} />
+                </div>
+              ) : (
+                <p className="text-ink-secondary">
+                  No SAR is waiting for you. Take the next one from the queue.
+                </p>
+              )}
+            </Loaded>
+          </CaseSection>
+        </div>
       </div>
     </div>
   );

@@ -19,23 +19,19 @@ export function SarBody({ sar, user, save }: { sar: SarDetail; user: SessionUser
       tabIndex={-1}
       role="region"
       aria-label="SAR"
-      className="min-h-0 flex-1 overflow-auto pb-8"
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 pt-4 pb-8"
     >
-      <div className="border-b border-rule-hair px-6 pt-4 pb-4">
-        <WorkflowLine
-          label="Where this SAR stands"
-          stations={sarStations(sar)}
-          className="max-w-4xl"
-        />
+      <div className="rounded-md border border-rule-hair bg-paper px-6 pt-5 pb-4">
+        <WorkflowLine label="Where this SAR stands" stations={sarStations(sar)} size="full" />
       </div>
-      <div className="px-6 pt-5">
+      <div className="max-w-3xl rounded-md border border-rule-hair bg-paper px-6 py-5">
         {sar.status === "draft" ? (
           <SarEditor sar={sar} user={user} save={save} />
         ) : (
           <SarDocument sar={sar} />
         )}
       </div>
-      <div className="max-w-3xl">
+      <div className="max-w-3xl rounded-md border border-rule-hair bg-paper pb-5">
         <LinkedCustomers queryKey={["sar-links", sar.id]} load={() => linkApi.forSar(sar.id)} />
       </div>
     </div>

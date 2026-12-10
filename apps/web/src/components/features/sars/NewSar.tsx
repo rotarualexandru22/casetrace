@@ -51,7 +51,7 @@ export function NewSar() {
   const isAdmin = user.role === "admin";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title={isAdmin ? "New referral" : "New SAR"}
         context="Find the customer the SAR is about."
@@ -61,7 +61,7 @@ export function NewSar() {
           </Link>
         }
       />
-      <div className="flex max-w-2xl flex-col gap-3 overflow-auto px-6 py-5">
+      <div className="m-6 mt-4 flex max-w-2xl flex-col gap-3 overflow-auto rounded-md border border-rule-hair bg-paper px-6 py-5">
         {user.role === "qa" ? (
           <Notice tone="error">QA reviewers do not write SARs.</Notice>
         ) : (
