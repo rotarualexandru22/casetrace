@@ -8,6 +8,8 @@ Rules scan transactions and raise alerts that explain why they fired. Analysts r
 
 **Live demo:** https://casetrace-sable.vercel.app. The API runs on a free plan, so the first request after a quiet spell can take about a minute while the server wakes up.
 
+**Demo accounts:** two analysts (`analyst1@example.com`, `analyst2@example.com`), a QA reviewer (`qa@example.com`) and an admin (`admin@example.com`). The shared demo password is published with the project's case study on the author's portfolio. All data is synthetic.
+
 ## Architecture
 
 ```
@@ -82,6 +84,7 @@ Run from the project root.
 | `npm run lint` | ESLint in every workspace and in `e2e` |
 | `npm run typecheck` | `tsc --noEmit` in every workspace and in `e2e` |
 | `npm test` | Vitest in every workspace; API tests create and drop a temporary `<database>_test` database, so the local PostgreSQL must be running |
+| `npm run test:coverage` | The same tests, with line and branch coverage of the API, printed as a summary and written to `apps/api/coverage`; CI keeps the HTML report as the `api-coverage` artifact. Web pages are covered by the end-to-end tests and the shared schemas through the API tests, so coverage is reported for the API only |
 | `npm run test:e2e` | Playwright tests; needs `npm run build` first, a freshly seeded database with alerts and, once, `npx playwright install chromium` |
 | `npm run format` / `format:check` | Prettier write / check |
 | `npm run db:up` / `db:down` | Start / stop the local PostgreSQL container |
