@@ -21,7 +21,11 @@ test("an assigned alert becomes a case and goes through RFI, investigation, QA r
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Assign to me" }).last().click();
   await expect(page.getByRole("dialog", { name: /^Opening AL-\d+ as a case$/ })).toBeVisible();
-  await page.getByRole("link", { name: /^Open AL-\d+$/ }).click({ timeout: 10_000 });
+  // The drawer footer links to the case too; the toast is the cue that follows the assign.
+  await page
+    .getByRole("status")
+    .getByRole("link", { name: /^Open AL-\d+$/ })
+    .click({ timeout: 10_000 });
   await expect(page).toHaveURL(/\/cases\/\d+$/);
   await expect(page.getByRole("heading", { level: 1, name: /^AL-\d+/ })).toBeVisible();
   await expect(page.getByText("From alert")).toBeVisible();
