@@ -1,5 +1,17 @@
 import type { SarListQuery } from "@casetrace/shared";
-import { and, asc, count, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../../db/client.js";
 import { alerts, cases, customers, sarAlerts, sars, users } from "../../db/schema.js";
@@ -116,12 +128,25 @@ export async function lockSarRow(db: DbOrTx, id: number) {
 
 export type LockedSar = NonNullable<Awaited<ReturnType<typeof lockSarRow>>>;
 
-// The next queued SAR nobody else is taking: highest priority, then the longest waiting.
-export async function lockNextQueued(db: DbOrTx) {
+const customerCase = alias(cases, "customer_case");
+
+// The next queued SAR nobody else is taking: highest priority, then the longest waiting. A SAR
+// whose customer has an open case owned by another analyst is left for that case's owner.
+export async function lockNextQueued(db: DbOrTx, userId: number) {
+  const ownedElsewhere = db
+    .select({ id: customerCase.id })
+    .from(customerCase)
+    .where(
+      and(
+        eq(customerCase.customerId, sars.customerId),
+        notInArray(customerCase.status, ["closed_reviewed", "closed_escalated"]),
+        ne(customerCase.assigneeId, userId),
+      ),
+    );
   const [row] = await db
     .select()
     .from(sars)
-    .where(eq(sars.status, "queued"))
+    .where(and(eq(sars.status, "queued"), notExists(ownedElsewhere)))
     .orderBy(desc(sars.priority), asc(sars.submittedAt), asc(sars.id))
     .limit(1)
     .for("update", { skipLocked: true });

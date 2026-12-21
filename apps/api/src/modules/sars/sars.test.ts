@@ -245,6 +245,21 @@ describe("/api/sars", () => {
     expect(refilled).toHaveLength(1);
   });
 
+  it("leaves a SAR about another analyst's case customer for that case's owner", async () => {
+    await t.ctx.db.update(sars).set({ status: "discarded" }).where(eq(sars.status, "queued"));
+    // The SAR waits in the queue first; then another analyst opens a case from the alert.
+    const { customerId, ids } = await makeAlerts(70);
+    const waiting = await fileSar(analyst, customerId, { destination: "queue", priority: "high" });
+    expect((await other.post(`/api/alerts/${ids[0]}/assign`)).status).toBe(200);
+
+    const refused = await analyst.post(`/api/sars/${waiting.id}/take`);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe("case_owner_only");
+    const next = await analyst.post("/api/sars/take-next");
+    expect(next.body.id).not.toBe(waiting.id);
+    expect((await other.post("/api/sars/take-next")).body.id).toBe(waiting.id);
+  });
+
   it("lets an admin record a referral and assign it to an analyst", async () => {
     const { customerId } = await makeCustomer(t.ctx.db);
     expect((await admin.post("/api/sars").send({ customerId })).status).toBe(400);
