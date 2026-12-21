@@ -113,7 +113,7 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/rules/:code` | Admin | A rule with its parameter fields, defaults and version history |
 | `PUT /api/rules/:code/params` | Admin | Save new parameters as the next version `{ params, expectedVersion, reason }` |
 | `POST /api/rules/:code/dry-run` | Admin | Backtest stored and proposed `{ params }` without writing alerts |
-| `GET /api/alerts` | Signed in | Paginated alerts; filters `status`, `ruleCode`, `typology`, `customerId`, `minScore`, `assignee` (`me`, `none`), `periodFrom`, `periodTo`; sort `score` or `activity` |
+| `GET /api/alerts` | Signed in | Paginated alerts; filters `status`, `ruleCode`, `typology`, `customerId`, `minScore`, `assignee` (`me`, `none`), `periodFrom`, `periodTo`; sort `score` or `activity`, `order` `desc` (default) or `asc` |
 | `GET /api/alerts/:id` | Signed in | One alert with its evidence, flagged transactions and closure |
 | `POST /api/alerts/:id/assign` | Analyst | Take an unreviewed alert and open it as a case named after it (AL-0030), or add it to your open case for that customer; `409` if already taken or if the customer's open case belongs to another analyst or is with QA |
 | `POST /api/alerts/:id/open-case` | Analyst, owner | Open an alert already in review as a case, the same way |
@@ -156,12 +156,12 @@ Authentication uses a 15-minute JWT access token and a 7-day rotating refresh to
 - **Alert queue:** filter by review state, rule, score, activity period and owner; sort and paginate. The view lives in the address bar, so it survives a reload and can be shared.
 - **Evidence panel:** the finding, each rule test with the observed value beside the threshold stored on the alert, the supporting transactions and the customer profile. Partial evidence is labelled as such.
 - **My work:** an analyst's open cases by due date, SARs waiting to be opened or finished, and the next SAR from the queue.
-- **Triage:** analysts assign, release and close alerts as false positives, write a SAR from them or add them to their open case.
-- **SARs:** a queue and lists, a draft editor prefilled from customer and alert data, and referrals recorded and assigned by admins.
+- **Triage:** assigning an alert opens it as a case named after it (AL-0030), or adds it to the analyst's open case for that customer; an unassigned alert can be closed as a false positive straight away.
+- **SARs:** a queue that tops itself up with demo referrals, lists, a guided form (customer, what happened, evidence, review and file) prefilled from customer and alert data, and referrals recorded and assigned by admins.
 - **Case workbench:** a case list with SLA and RFI indicators; a case page with the SARs, the alerts and their evidence, RFIs, notes, the transaction timeline with flagged payments highlighted and the customer profile.
 - **Rules (admin):** every rule with its version and backtest figures; a rule page with its parameters, a dry run comparing the values in use with the proposed ones, saving with a reason once the dry run is current, and the version history.
-- **Investigation and QA:** four steps (scope, red flags, analysis, decision), a QA queue and checklist, every submitted version, and the audit trail on the case page.
-- **Dashboard:** alerts per rule by status, open cases by age and priority, due dates kept and missed, and how alerts and cases were decided. Built as ruled schedules with plain CSS bars; each count opens its filtered list where one exists.
+- **Investigation and QA:** a workbench on the case page with a task list that points to the next step (start, scope, red flags, optional RFI, analysis, decision, send to QA), the task at hand and an evidence pane; a QA queue and checklist, every submitted version, and the audit trail.
+- **Dashboard:** alerts per rule by status, open cases by age and priority, due dates kept and missed, and how alerts and cases were decided. Charts (Recharts) of the records waiting at each workflow station, alerts by month of flagged activity and the latest workflow actions refresh every 30 seconds; each chart has a table view, and each count opens its filtered list where one exists.
 - **Linked customers:** on the case and SAR pages, other customers sharing the subject's address, a director or owner, or an uncommon counterparty, each with the reason written out, their open alerts and case. Customer profiles show the address.
 - **Keyboard:** arrow keys move between alerts, `Enter` opens the evidence and `Esc` closes it.
 - **Themes:** light and dark, following the system until chosen.
