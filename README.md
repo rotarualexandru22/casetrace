@@ -1,10 +1,12 @@
 # CaseTrace
 
+[![CI](https://github.com/rotarualexandru22/casetrace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rotarualexandru22/casetrace/actions/workflows/ci.yml)
+
 An AML transaction-monitoring rules engine with a case investigation workbench, built on synthetic data.
 
 Rules scan transactions and raise alerts that explain why they fired. Analysts raise internal suspicious activity reports (SARs), investigate them as cases, send requests for information and pass cases to QA review. Every action is audited.
 
-> Work in progress.
+**Live demo:** https://casetrace-sable.vercel.app. The API runs on a free plan, so the first request after a quiet spell can take about a minute while the server wakes up.
 
 ## Architecture
 
