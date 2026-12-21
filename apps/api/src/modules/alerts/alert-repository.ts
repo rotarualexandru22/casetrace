@@ -76,13 +76,14 @@ function selectAlerts(db: DbOrTx) {
     .leftJoin(closer, eq(closer.id, alerts.closedById));
 }
 
-// Highest score first by default; the id breaks ties so pages are stable.
+// Highest score first by default; the id breaks ties so pages are stable in either direction.
 export async function listAlerts(db: DbOrTx, query: AlertListQuery, userId: number) {
   const where = filters(query, userId);
+  const direction = query.order === "asc" ? asc : desc;
   const order =
     query.sort === "activity"
-      ? [desc(alerts.periodEnd), desc(alerts.id)]
-      : [desc(alerts.score), asc(alerts.id)];
+      ? [direction(alerts.periodEnd), direction(alerts.id)]
+      : [direction(alerts.score), asc(alerts.id)];
   const [rows, [totals]] = await Promise.all([
     selectAlerts(db)
       .where(where)
@@ -138,7 +139,12 @@ export function lockAlerts(db: DbOrTx, ids: number[]) {
 // Locks the alert row until the transaction ends, so two analysts cannot change it at once.
 export async function lockAlert(db: DbOrTx, id: number) {
   const [row] = await db
-    .select({ status: alerts.status, assigneeId: alerts.assigneeId })
+    .select({
+      status: alerts.status,
+      assigneeId: alerts.assigneeId,
+      customerId: alerts.customerId,
+      score: alerts.score,
+    })
     .from(alerts)
     .where(eq(alerts.id, id))
     .for("update");

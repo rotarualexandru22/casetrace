@@ -2,11 +2,13 @@ import type { SarListQuery } from "@casetrace/shared";
 import { and, asc, count, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../../db/client.js";
-import { alerts, customers, sarAlerts, sars, users } from "../../db/schema.js";
+import { alerts, cases, customers, sarAlerts, sars, users } from "../../db/schema.js";
 import { offsetFor } from "../../utils/pagination.js";
 
 const author = alias(users, "author");
 const assignee = alias(users, "assignee");
+// The case a SAR was opened into, for the alert that names it.
+const sarCase = alias(cases, "sar_case");
 
 const alertCount = sql<number>`(SELECT COUNT(*)::int FROM sar_alerts sa WHERE sa.sar_id = sars.id)`;
 
@@ -27,6 +29,7 @@ const sarColumns = {
   assigneeId: sars.assigneeId,
   assigneeName: assignee.name,
   caseId: sars.caseId,
+  caseOriginAlertId: sarCase.originAlertId,
   createdAt: sars.createdAt,
   updatedAt: sars.updatedAt,
   submittedAt: sars.submittedAt,
@@ -45,7 +48,8 @@ function selectSars(db: DbOrTx) {
     .from(sars)
     .innerJoin(customers, eq(customers.id, sars.customerId))
     .leftJoin(author, eq(author.id, sars.authorId))
-    .leftJoin(assignee, eq(assignee.id, sars.assigneeId));
+    .leftJoin(assignee, eq(assignee.id, sars.assigneeId))
+    .leftJoin(sarCase, eq(sarCase.id, sars.caseId));
 }
 
 export type SarRow = Awaited<ReturnType<typeof selectSars>>[number];

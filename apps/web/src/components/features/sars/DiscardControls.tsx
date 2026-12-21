@@ -27,7 +27,7 @@ export function DiscardControls({
 
   if (!confirming) {
     return (
-      <Button ref={trigger} variant="ghost" disabled={busy} onClick={() => setConfirming(true)}>
+      <Button ref={trigger} disabled={busy} onClick={() => setConfirming(true)}>
         Discard draft
       </Button>
     );

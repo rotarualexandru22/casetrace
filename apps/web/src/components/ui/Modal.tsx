@@ -7,21 +7,28 @@ import { ToastRegion } from "./ToastProvider";
 export function Modal({
   labelledBy,
   onClose,
+  dismissible = true,
   className = "",
   children,
 }: {
   labelledBy: string;
   onClose: () => void;
+  // False for a blocking wait: no Escape, no backdrop click, and it reopens if the browser closes it.
+  dismissible?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const unmounting = useRef(false);
 
   // Closing before the element leaves the page lets the browser return focus where it was.
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
+    return () => {
+      unmounting.current = true;
+      dialog?.close();
+    };
   }, []);
 
   return (
@@ -30,13 +37,18 @@ export function Modal({
       aria-labelledby={labelledBy}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (dismissible) onClose();
+      }}
+      // Chrome may force-close a dialog on a repeated Escape; a blocking one opens again.
+      onClose={() => {
+        const dialog = ref.current;
+        if (!dismissible && !unmounting.current && dialog?.isConnected) dialog.showModal();
       }}
       // A click on the backdrop lands on the dialog element itself.
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        if (dismissible && event.target === ref.current) onClose();
       }}
-      className={`rounded-md border border-rule-hair bg-paper p-0 text-ink shadow-float ${className}`}
+      className={`rounded-md border border-rule-hair bg-paper p-0 text-ink shadow-float focus-visible:outline-none ${className}`}
     >
       {children}
       <ToastRegion />

@@ -2,7 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auditLog, sars, syntheticLabels, users } from "../../db/schema.js";
-import { DEMO_REFERRALS, loadReferrals } from "../../db/seed/referrals.js";
+import { DEMO_REFERRALS, loadReferrals, REFILL_KEY_PREFIX } from "../../db/seed/referrals.js";
 import {
   alertFactory,
   claim,
@@ -15,6 +15,8 @@ import {
 import { addTransactions, makeCustomer } from "../../test/factory.js";
 import { createTestApp, ROLE_EMAILS, signedInAgent, type TestApp } from "../../test/test-app.js";
 import { DAY_MS } from "../cases/case-policy.js";
+import { QUEUE_MINIMUM } from "./sar-assignment-service.js";
+import { SAR_TAKES_PER_MINUTE } from "./sar-routes.js";
 
 const filing = { sections: SAR_SECTIONS, priority: "medium", destination: "queue" };
 
@@ -74,7 +76,7 @@ describe("/api/sars", () => {
 
   it("prefills a draft from owned alerts and leaves the judgement to the author", async () => {
     const { ids, customerId } = await makeAlerts(85, 40);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const res = await draftFor(analyst, customerId, ids);
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ status: "draft", source: "analyst", alertCount: 2 });
@@ -90,7 +92,7 @@ describe("/api/sars", () => {
 
   it("keeps one draft per author and customer, private to its author", async () => {
     const { ids, customerId } = await makeAlerts(60, 60);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const first = await draftFor(analyst, customerId, [ids[0]!]);
     const second = await draftFor(analyst, customerId, [ids[1]!]);
     expect(second.status).toBe(200);
@@ -105,7 +107,7 @@ describe("/api/sars", () => {
     const second = await makeAlerts(60);
     const unowned = await draftFor(analyst, first.customerId, first.ids);
     expect(unowned.body.error.code).toBe("not_alert_owner");
-    await claim(analyst, ...first.ids);
+    await claim(t.ctx.db, analyst, ...first.ids);
     const mixed = await draftFor(analyst, second.customerId, first.ids);
     expect(mixed.body.error.code).toBe("mixed_customers");
   });
@@ -136,7 +138,7 @@ describe("/api/sars", () => {
 
   it("escalates the alerts on filing and takes the priority from the strongest", async () => {
     const { ids, customerId } = await makeAlerts(85, 40);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const filed = await fileSar(analyst, customerId, { alertIds: ids, priority: "low" });
     expect(filed).toMatchObject({ status: "assigned", priority: "high" });
     const alert = await analyst.get(`/api/alerts/${ids[0]}`);
@@ -145,7 +147,7 @@ describe("/api/sars", () => {
 
   it("refuses to file once an alert in the draft is no longer held", async () => {
     const { ids, customerId } = await makeAlerts(60);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const draft = await draftFor(analyst, customerId, ids);
     expect((await analyst.post(`/api/alerts/${ids[0]}/release`)).status).toBe(200);
     const url = `/api/sars/${draft.body.id}`;
@@ -163,7 +165,7 @@ describe("/api/sars", () => {
 
   it("extends a reused draft with later alerts and keeps referral sources apart", async () => {
     const { ids, customerId } = await makeAlerts(30, 85);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const first = await draftFor(analyst, customerId, [ids[0]!]);
     expect(first.body.priority).toBe("low");
     const second = await draftFor(analyst, customerId, [ids[1]!]);
@@ -181,7 +183,7 @@ describe("/api/sars", () => {
 
   it("discards a draft and leaves its alerts with the analyst", async () => {
     const { ids, customerId } = await makeAlerts(60);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const draft = await draftFor(analyst, customerId, ids);
     expect((await analyst.post(`/api/sars/${draft.body.id}/discard`)).status).toBe(204);
     expect((await analyst.get(`/api/sars/${draft.body.id}`)).status).toBe(404);
@@ -213,9 +215,34 @@ describe("/api/sars", () => {
       "sar_not_queued",
     );
     expect((await analyst.post(`/api/sars/${low}/take`)).body.status).toBe("assigned");
-    const empty = await analyst.post("/api/sars/take-next");
-    expect(empty.status).toBe(404);
-    expect(empty.body.error.code).toBe("queue_empty");
+  });
+
+  it("refills a short queue with new referrals about customers with alerts", async () => {
+    await t.ctx.db.update(sars).set({ status: "discarded" }).where(eq(sars.status, "queued"));
+    // The customer behind this alert has no SAR or case yet, so a refill can choose them.
+    await makeAlerts(75);
+
+    const taken = await analyst.post("/api/sars/take-next");
+    expect(taken.status).toBe(200);
+    expect(taken.body).toMatchObject({ status: "assigned" });
+    expect(taken.body.source).not.toBe("analyst");
+
+    const queued = await t.ctx.db.select().from(sars).where(eq(sars.status, "queued"));
+    expect(queued).toHaveLength(QUEUE_MINIMUM - 1);
+    const [handedOut] = await t.ctx.db.select().from(sars).where(eq(sars.id, taken.body.id));
+    for (const sar of [...queued, handedOut!]) {
+      expect(sar.referralKey?.startsWith(REFILL_KEY_PREFIX)).toBe(true);
+    }
+    const refilled = await t.ctx.db
+      .select()
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.action, "sar.referral_loaded"),
+          eq(auditLog.entityId, String(taken.body.id)),
+        ),
+      );
+    expect(refilled).toHaveLength(1);
   });
 
   it("lets an admin record a referral and assign it to an analyst", async () => {
@@ -253,9 +280,9 @@ describe("/api/sars", () => {
 
   it("sends a later SAR to the owner of the customer's open case, which it joins", async () => {
     const { ids, customerId } = await makeAlerts(30, 90);
-    await claim(analyst, ids[0]!);
+    await claim(t.ctx.db, analyst, ids[0]!);
     const opened = await openCase(analyst, customerId, [ids[0]!]);
-    await claim(other, ids[1]!);
+    await claim(t.ctx.db, other, ids[1]!);
     const later = await fileSar(other, customerId, { alertIds: [ids[1]!], destination: "me" });
     expect(later).toMatchObject({
       status: "assigned",
@@ -343,5 +370,31 @@ describe("/api/sars", () => {
     expect(await loadReferrals(t.ctx, [referral!])).toBe(0);
     const [row] = await t.ctx.db.select().from(sars).where(eq(sars.referralKey, referral!.key));
     expect(row).toMatchObject({ customerId, status: "queued", authorId: null });
+  });
+});
+
+describe("taking the next SAR, rate limit", () => {
+  let t: TestApp;
+  let analyst: Agent;
+
+  beforeAll(async () => {
+    t = createTestApp();
+    analyst = await signedInAgent(t.app, ROLE_EMAILS.analyst);
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it("turns away an analyst who takes more than the per-minute budget", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < SAR_TAKES_PER_MINUTE; i += 1) {
+      statuses.push((await analyst.post("/api/sars/take-next")).status);
+    }
+    // The budget counts every take, whether it found a SAR or an empty queue.
+    expect(statuses).not.toContain(429);
+    const refused = await analyst.post("/api/sars/take-next");
+    expect(refused.status).toBe(429);
+    expect(refused.body.error.code).toBe("rate_limited");
   });
 });

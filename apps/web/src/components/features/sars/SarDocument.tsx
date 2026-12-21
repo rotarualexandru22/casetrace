@@ -5,7 +5,7 @@ import { SECTION_LABELS, SECTION_ORDER } from "./labels";
 // A filed SAR as read: its written sections and the alerts behind it.
 export function SarDocument({ sar }: { sar: SarDetail }) {
   return (
-    <div className="flex max-w-3xl flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <dl className="flex flex-col gap-3">
         {SECTION_ORDER.filter((section) => sar.sections[section]).map((section) => (
           <div key={section}>

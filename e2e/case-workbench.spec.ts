@@ -10,46 +10,32 @@ async function signIn(page: Page, path: string, email = "analyst2@example.com") 
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
-test("a case goes from SAR to RFI, investigation, QA return, approval and closure", async ({
+test("an assigned alert becomes a case and goes through RFI, investigation, QA return, approval and closure", async ({
   page,
   browser,
 }) => {
   await signIn(page, "/login?next=%2Falerts");
 
-  // Take the strongest unreviewed alert and write a SAR from it.
+  // Assigning the strongest unreviewed alert opens a case named after it, behind a short wait.
   await page.locator("[data-alert-row]").first().focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Assign to me" }).last().click();
-  // Cancelling the alert chooser gives focus back to the button that opened it.
-  const writeSar = page.getByRole("button", { name: "Write SAR" });
-  await writeSar.click();
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(writeSar).toBeFocused();
-  await writeSar.click();
-  await expect(page.getByRole("group", { name: "Write SAR" })).toBeFocused();
-  await page.getByRole("button", { name: /^Confirm with/ }).click();
-  await expect(page).toHaveURL(/\/sars\/\d+$/);
-
-  // The required sections block filing until the author has written them.
-  await page.getByRole("button", { name: "File and take it" }).click();
-  const summary = page.getByLabel("Summary (required)");
-  await expect(summary).toBeFocused();
-  await summary.fill("Repeated payments that do not fit the declared activity.");
-  await page
-    .getByLabel("Why suspicious (required)")
-    .fill("The pattern matches the linked alerts and has no visible purpose.");
-  await page.getByRole("button", { name: "File and take it" }).click();
-
-  await page.getByRole("button", { name: "Open case" }).click();
+  await expect(page.getByRole("dialog", { name: /^Opening AL-\d+ as a case$/ })).toBeVisible();
+  await page.getByRole("link", { name: /^Open AL-\d+$/ }).click({ timeout: 10_000 });
   await expect(page).toHaveURL(/\/cases\/\d+$/);
-  await expect(page.getByRole("heading", { level: 1, name: /^CS-\d+/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "SARs (1)" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^AL-\d+/ })).toBeVisible();
+  await expect(page.getByText("From alert")).toBeVisible();
+
+  // The case is worked as a list of tasks; each opens in the middle pane.
+  const task = (name: string | RegExp) =>
+    page.getByRole("navigation", { name: "Case tasks" }).getByRole("button", { name });
 
   await page.getByRole("button", { name: "Start investigation" }).click();
   // The button disappears; keyboard focus must not fall back to the top of the page.
-  await expect(page.getByRole("heading", { name: "Investigation" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Scope" })).toBeVisible();
   await expect(page.locator("body")).not.toBeFocused();
 
+  await task(/^Request further information/).click();
   await page.getByRole("button", { name: "New RFI" }).click();
   const questions = page.getByLabel("Questions for the customer");
   await expect(questions).toBeFocused();
@@ -68,34 +54,34 @@ test("a case goes from SAR to RFI, investigation, QA return, approval and closur
   await page.getByLabel("Assessment").fill("The documents explain the activity.");
   await page.getByRole("button", { name: "Close RFI" }).click();
 
-  const step = (name: string) =>
-    page.getByRole("navigation", { name: "Investigation steps" }).getByRole("button", { name });
   const send = page.getByRole("button", { name: "Send to QA" });
 
-  // Step 1: the SAR in the analyst's words and the period under review.
-  await page.getByLabel("The SAR in your own words").fill("Payments that do not fit the customer.");
-  await page.getByLabel("Review from").fill("2025-11-01");
-  await page.getByLabel("Review to").fill("2026-10-31");
+  // Scope: the alert in the analyst's words and the period under review.
+  await task(/^Scope/).click();
+  await page
+    .getByLabel("The alert in your own words")
+    .fill("Payments that do not fit the customer.");
+  await page.getByLabel("Review from").fill("01/11/2025");
+  await page.getByLabel("Review to").fill("31/10/2026");
   await page.getByRole("button", { name: "Save scope" }).click();
   await expect(page.getByText("Top senders").first()).toBeVisible();
 
-  // Step 2: add a red flag from the catalogue.
-  await step("2. Red flags").click();
+  // Red flags: choosing one from the catalogue adds it to the list straight away.
+  await task(/^Red flags/).click();
   await page.getByLabel("Add a red flag from the catalogue").selectOption("no_economic_purpose");
-  await page.getByRole("button", { name: "Add as confirmed" }).click();
-  await expect(step("2. Red flags · done")).toBeVisible();
+  await expect(task("Red flags, done")).toBeVisible();
   await expect(page.getByLabel("Add a red flag from the catalogue")).toBeFocused();
 
-  // Steps 3 and 4: unsaved text keeps the case from going to QA.
-  await step("3. Analysis").click();
+  // Analysis and decision: unsaved text keeps the case from going to QA.
+  await task(/^Analysis/).click();
   await page
     .getByLabel("What is happening on the account")
     .fill("Money moves on without a purpose.");
-  await step("4. Decision").click();
+  await task(/^Decision/).click();
   await expect(send).toBeDisabled();
-  await step("3. Analysis").click();
+  await task(/^Analysis/).click();
   await page.getByRole("button", { name: "Save analysis" }).click();
-  await step("4. Decision").click();
+  await task(/^Decision/).click();
   await page.getByLabel("Outcome", { exact: true }).selectOption("escalate");
   await page.getByLabel("Why this outcome").fill("The confirmed red flag is not explained.");
   await page.getByRole("button", { name: "Save decision" }).click();
@@ -125,7 +111,7 @@ test("a case goes from SAR to RFI, investigation, QA return, approval and closur
   // The analyst sends it again and QA approves it.
   await page.reload();
   await expect(page.getByText(/^QA returned this case/)).toBeVisible();
-  await step("4. Decision · done").click();
+  await task("Decision, done").click();
   await send.click();
   await expect(page.getByText("Submitted to QA; the case is now read-only.")).toBeVisible();
   await reviewer.reload();
@@ -146,8 +132,38 @@ test("an analyst takes the next referral from the queue and opens its case", asy
 
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
   await page.getByRole("button", { name: "Take next SAR" }).click();
-  await expect(page).toHaveURL(/\/sars\/\d+$/);
+  // The fetch shows a blocking wait of 3 to 5 seconds before the SAR opens.
+  await expect(page.getByRole("dialog", { name: "Fetching the next SAR" })).toBeVisible();
+  await expect(page).toHaveURL(/\/sars\/\d+$/, { timeout: 10_000 });
   await page.getByRole("button", { name: "Open case" }).click();
   await expect(page).toHaveURL(/\/cases\/\d+$/);
   await expect(page.getByRole("button", { name: "Start investigation" })).toBeVisible();
+});
+
+test("an analyst writes a SAR about a customer in steps and files it to the queue", async ({
+  page,
+}) => {
+  await signIn(page, "/sars/new");
+
+  // Customers with alerts are suggested as the name is typed; choosing one opens the SAR form.
+  const name = page.getByRole("combobox", { name: "Customer name" });
+  await name.fill("a");
+  await page.getByRole("option").first().click();
+  await expect(page).toHaveURL(/\/sars\/\d+$/);
+  await expect(page.getByRole("list", { name: "Where this SAR stands" })).toHaveCount(0);
+
+  // A step with a missing required section cannot be passed.
+  await page.getByRole("button", { name: "Next: What happened" }).click();
+  await page.getByRole("button", { name: "Next: Why and evidence" }).click();
+  const summary = page.getByLabel("Summary (required)");
+  await expect(summary).toBeFocused();
+  await expect(page.getByText("Write at least 10 characters.")).toBeVisible();
+  await summary.fill("Repeated payments that do not fit the declared activity.");
+  await page.getByRole("button", { name: "Next: Why and evidence" }).click();
+  await page
+    .getByLabel("Why suspicious (required)")
+    .fill("The pattern has no visible business purpose.");
+  await page.getByRole("button", { name: "Next: Review and file" }).click();
+  await page.getByRole("button", { name: "File to the queue" }).click();
+  await expect(page.getByText("In the queue").first()).toBeVisible();
 });

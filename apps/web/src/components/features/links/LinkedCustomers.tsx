@@ -59,7 +59,7 @@ export function LinkedCustomers({
               {customer.case && (
                 <p>
                   <Link href={`/cases/${customer.case.id}`} className="underline">
-                    {caseReference(customer.case.id)}
+                    {caseReference(customer.case.id, customer.case.originAlertId)}
                   </Link>{" "}
                   <span className="text-ink-secondary">
                     {CASE_STATUS_LABELS[customer.case.status]}
@@ -81,7 +81,7 @@ export function LinkedCustomers({
       )}
       {query.data && (
         <p className="rounded-md border border-ochre/30 bg-ochre-wash/60 px-2.5 py-1.5 text-xs text-ink">
-          A link is a lead, not proof: families, accountants&apos; offices and small landlords also
+          A link is a lead, not proof: families, accountant&apos;s offices and small landlords also
           connect unrelated customers.
         </p>
       )}

@@ -68,8 +68,18 @@ export async function alertFactory(db: DbOrTx, dedupePrefix: string) {
   };
 }
 
-export async function claim(who: Agent, ...ids: number[]) {
-  for (const id of ids) expect((await who.post(`/api/alerts/${id}/assign`)).status).toBe(200);
+// Puts alerts "in review" with the signed-in analyst as owner, the state an alert held before
+// Assign began opening cases (M9d); the SAR-from-alerts path still starts from it.
+export async function claim(db: DbOrTx, who: Agent, ...ids: number[]) {
+  const me = await who.get("/api/auth/me");
+  expect(me.status).toBe(200);
+  const userId = (me.body as { user: { id: number } }).user.id;
+  for (const id of ids) {
+    await db
+      .update(alerts)
+      .set({ status: "in_review", assigneeId: userId })
+      .where(eq(alerts.id, id));
+  }
 }
 
 // Writes and files a SAR, then returns it.

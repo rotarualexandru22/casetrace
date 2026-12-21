@@ -113,6 +113,8 @@ export const sarSummarySchema = z.object({
   assigneeId: z.number().int().nullable(),
   assigneeName: z.string().nullable(),
   caseId: z.number().int().nullable(),
+  // The alert that case was opened from, which names it; null for a case opened from a SAR.
+  caseOriginAlertId: z.number().int().nullable(),
   alertCount: z.number().int(),
   createdAt: isoDateTimeSchema,
   submittedAt: isoDateTimeSchema.nullable(),
@@ -126,7 +128,12 @@ export const sarDetailSchema = sarSummarySchema.extend({
   alerts: z.array(alertSummarySchema),
   // The customer's open case, which this SAR would join instead of opening another.
   customerCase: z
-    .object({ id: z.number().int(), assigneeId: z.number().int(), acceptsSars: z.boolean() })
+    .object({
+      id: z.number().int(),
+      originAlertId: z.number().int().nullable(),
+      assigneeId: z.number().int(),
+      acceptsSars: z.boolean(),
+    })
     .nullable(),
 });
 

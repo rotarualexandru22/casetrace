@@ -4,17 +4,19 @@ import {
   RED_FLAGS,
   type Investigation,
   type RedFlagCode,
-  type RedFlagDecision,
+  type RedFlagState,
 } from "@casetrace/shared";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { TrashIcon } from "@/components/ui/icons";
 import { Select } from "@/components/ui/Select";
 import { investigationApi } from "@/lib/investigation-api";
 import { RED_FLAG_LABELS } from "./labels";
 import { RedFlagRow } from "./RedFlagRow";
 import type { SaveInvestigation } from "./use-investigation";
 
-// Step 2: decide on the suggested red flags and add others from the catalogue.
+// The red flags the analyst keeps: suggestions count until removed, catalogue picks join at the
+// top, and the trash icon takes one off (a suggestion is kept on record as dismissed).
 export function RedFlagStep({
   caseId,
   item,
@@ -24,19 +26,34 @@ export function RedFlagStep({
   item: Investigation;
   save: SaveInvestigation;
 }) {
-  const [picked, setPicked] = useState("");
-  const listed = new Set(item.redFlags.map((flag) => flag.code));
-  const options = RED_FLAGS.filter((flag) => !listed.has(flag.code)).map((flag) => ({
+  // Flags picked here, newest first, so a new pick shows at the top of the list.
+  const [added, setAdded] = useState<RedFlagCode[]>([]);
+  const kept = item.redFlags.filter((flag) => flag.decision !== "dismissed");
+  const rank = (flag: RedFlagState) => {
+    const at = added.indexOf(flag.code);
+    if (at >= 0) return at;
+    return flag.origin === "manual" ? added.length : added.length + 1;
+  };
+  const listed = [...kept].sort((a, b) => rank(a) - rank(b));
+  const shown = new Set(kept.map((flag) => flag.code));
+  const options = RED_FLAGS.filter((flag) => !shown.has(flag.code)).map((flag) => ({
     value: flag.code,
     label: RED_FLAG_LABELS[flag.code],
   }));
-  // Buttons stay focusable while saving, so a second press is ignored here.
-  function decide(code: RedFlagCode, decision: RedFlagDecision | null) {
+
+  function add(code: RedFlagCode) {
     if (save.isPending) return;
-    const removes =
-      decision === null && item.redFlags.find((f) => f.code === code)?.origin === "manual";
-    save.mutate({ run: () => investigationApi.decideFlag(caseId, code, decision) });
-    if (removes) document.getElementById("add-flag")?.focus();
+    setAdded((current) => [code, ...current.filter((value) => value !== code)]);
+    save.mutate({ run: () => investigationApi.decideFlag(caseId, code, "confirmed") });
+  }
+
+  // A hand-picked flag is deleted; a suggested one is recorded as dismissed.
+  function remove(flag: RedFlagState) {
+    if (save.isPending) return;
+    const decision = flag.origin === "manual" ? null : "dismissed";
+    save.mutate({ run: () => investigationApi.decideFlag(caseId, flag.code, decision) });
+    setAdded((current) => current.filter((value) => value !== flag.code));
+    document.getElementById("add-flag")?.focus();
   }
 
   return (
@@ -44,55 +61,46 @@ export function RedFlagStep({
       {!item.periodFrom && (
         <p className="text-ink-secondary">Save a review period first to get suggestions.</p>
       )}
-      {item.periodFrom && !item.redFlags.length && (
-        <p className="text-ink-secondary">The checks suggest nothing for this period.</p>
+      <Select
+        id="add-flag"
+        label="Add a red flag from the catalogue"
+        fieldClassName="max-w-xl"
+        options={[{ value: "", label: "Choose a red flag to add" }, ...options]}
+        value=""
+        onChange={(e) => {
+          const flag = RED_FLAGS.find((candidate) => candidate.code === e.target.value);
+          if (flag) add(flag.code);
+        }}
+      />
+      {listed.length === 0 ? (
+        <p className="text-ink-secondary">
+          {item.periodFrom
+            ? "No red flags yet. The checks suggest nothing for this period; add any you see."
+            : "No red flags yet."}
+        </p>
+      ) : (
+        <ul aria-label="Red flags" className="border-t border-rule-hair">
+          {listed.map((flag) => (
+            <RedFlagRow
+              key={flag.code}
+              flag={flag}
+              actions={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-disabled={save.isPending || undefined}
+                  aria-label={`Remove ${RED_FLAG_LABELS[flag.code]}`}
+                  title="Remove"
+                  onClick={() => remove(flag)}
+                  className="shrink-0 text-red hover:bg-red-wash"
+                >
+                  <TrashIcon />
+                </Button>
+              }
+            />
+          ))}
+        </ul>
       )}
-      <ul>
-        {item.redFlags.map((flag) => (
-          <RedFlagRow
-            key={flag.code}
-            flag={flag}
-            actions={
-              <div className="flex gap-1" role="group" aria-label={RED_FLAG_LABELS[flag.code]}>
-                {(["confirmed", "dismissed"] as const).map((decision) => (
-                  <Button
-                    key={decision}
-                    size="sm"
-                    aria-pressed={flag.decision === decision}
-                    aria-disabled={save.isPending || undefined}
-                    variant={flag.decision === decision ? "primary" : "secondary"}
-                    onClick={() => decide(flag.code, flag.decision === decision ? null : decision)}
-                  >
-                    {decision === "confirmed" ? "Confirm" : "Dismiss"}
-                  </Button>
-                ))}
-              </div>
-            }
-          />
-        ))}
-      </ul>
-      <div className="flex flex-wrap items-end gap-2">
-        <Select
-          id="add-flag"
-          label="Add a red flag from the catalogue"
-          fieldClassName="min-w-0 max-w-xl flex-1"
-          options={[{ value: "", label: "Choose" }, ...options]}
-          value={picked}
-          onChange={(e) => setPicked(e.target.value)}
-        />
-        <Button
-          aria-disabled={!picked || save.isPending || undefined}
-          onClick={() => {
-            const flag = RED_FLAGS.find((candidate) => candidate.code === picked);
-            if (!flag || save.isPending) return;
-            decide(flag.code, "confirmed");
-            setPicked("");
-            document.getElementById("add-flag")?.focus();
-          }}
-        >
-          Add as confirmed
-        </Button>
-      </div>
     </div>
   );
 }

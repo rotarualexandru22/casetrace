@@ -24,6 +24,8 @@ export const api = {
   alert: (id: number) => apiRequest(`/api/alerts/${id}`, alertDetailSchema),
   assignAlert: (id: number) =>
     apiRequest(`/api/alerts/${id}/assign`, alertDetailSchema, { method: "POST" }),
+  openAlertCase: (id: number) =>
+    apiRequest(`/api/alerts/${id}/open-case`, alertDetailSchema, { method: "POST" }),
   releaseAlert: (id: number) =>
     apiRequest(`/api/alerts/${id}/release`, alertDetailSchema, { method: "POST" }),
   closeAlert: (id: number, body: CloseAlertRequest) =>

@@ -57,7 +57,7 @@ describe("QA review", () => {
   async function waitingCase(outcome?: "close_after_review" | "escalate") {
     // Three deposits, enough for the structuring check to suggest its flag.
     const { ids, customerId } = await makeAlerts(60, 60, 60);
-    await claim(analyst, ids[0]!, ids[1]!);
+    await claim(t.ctx.db, analyst, ids[0]!, ids[1]!);
     const caseId = (await openCase(analyst, customerId, [ids[0]!])).id;
     await analyst.post(`/api/cases/${caseId}/start`);
     await submitCase(analyst, caseId, outcome);
@@ -85,7 +85,7 @@ describe("QA review", () => {
     // Suggestions the analyst left open are part of what QA reads.
     expect(latest.snapshot.redFlags).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ code: "cash_below_threshold", decision: null }),
+        expect.objectContaining({ code: "cash_below_threshold", decision: "confirmed" }),
         expect.objectContaining({ code: "no_economic_purpose", decision: "confirmed" }),
       ]),
     );

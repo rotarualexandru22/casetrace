@@ -147,7 +147,7 @@ describe("linked customers", () => {
 
   it("serves case and SAR readers, with the linked customer's open alerts and case", async () => {
     const { ids, customerId } = await makeAlerts(70, 30);
-    await claim(analyst, ids[0]!);
+    await claim(t.ctx.db, analyst, ids[0]!);
     const linkedCase = await openCase(analyst, customerId, [ids[0]!]);
     const street = `${unique()} Harbour Road`;
     const subject = await makeCustomer(t.ctx.db);

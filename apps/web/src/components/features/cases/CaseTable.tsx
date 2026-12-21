@@ -26,7 +26,7 @@ export function CaseTable({ rows, now }: { rows: CaseSummary[]; now: number }) {
           <tr key={row.id} className="hover:bg-band">
             <Td className="pl-6 whitespace-nowrap">
               <Link href={`/cases/${row.id}`} className="font-mono text-xs font-medium underline">
-                {caseReference(row.id)}
+                {caseReference(row.id, row.originAlertId)}
               </Link>
             </Td>
             <Td>{row.customer.name}</Td>

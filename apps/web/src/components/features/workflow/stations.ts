@@ -11,6 +11,9 @@ import {
   sarReference,
 } from "@/components/features/sars/labels";
 
+// Stations a record may pass without stopping: an RFI is sent only when the case needs one.
+export const OPTIONAL_STATIONS: ReadonlySet<string> = new Set(["RFI"]);
+
 export type StationState = "done" | "current" | "next" | "ended" | "off";
 
 export interface Station {
@@ -24,6 +27,7 @@ export function alertStations(
   status: AlertStatus,
   sarId: number | null | undefined,
   caseId: number | null | undefined,
+  caseOriginAlertId?: number | null,
 ): Station[] {
   if (status === "closed_false_positive") {
     return [
@@ -35,17 +39,21 @@ export function alertStations(
     ];
   }
   const escalated = status === "escalated";
+  // An alert assigned straight into a case never went through a SAR.
+  const direct = Boolean(caseId) && !sarId;
   return [
     { label: "Alert", state: escalated ? "done" : "current", note: STATUS_LABELS[status] },
-    {
-      label: "SAR",
-      state: escalated ? (caseId ? "done" : "current") : "next",
-      note: sarId ? sarReference(sarId) : undefined,
-    },
+    direct
+      ? { label: "SAR", state: "off", note: "Skipped" }
+      : {
+          label: "SAR",
+          state: escalated ? (caseId ? "done" : "current") : "next",
+          note: sarId ? sarReference(sarId) : undefined,
+        },
     {
       label: "Case",
       state: caseId ? "current" : "next",
-      note: caseId ? caseReference(caseId) : undefined,
+      note: caseId ? caseReference(caseId, caseOriginAlertId) : undefined,
     },
     { label: "RFI", state: "next" },
     { label: "QA review", state: "next" },
@@ -59,6 +67,7 @@ export function caseStations(item: {
   returned: boolean;
   rfiStage: RfiStage | null;
   rfis: readonly unknown[];
+  originAlertId?: number | null;
 }): Station[] {
   const { status, alertCount, rfis } = item;
   const closed = status === "closed_reviewed" || status === "closed_escalated";
@@ -69,7 +78,10 @@ export function caseStations(item: {
     alertCount > 0
       ? { label: "Alert", state: "done", note: plural(alertCount, "alert") }
       : { label: "Alert", state: "off", note: "Referral" };
-  const sar: Station = { label: "SAR", state: "done", note: "Filed" };
+  // A case opened from an alert skipped the SAR station.
+  const sar: Station = item.originAlertId
+    ? { label: "SAR", state: "off", note: "From the alert" }
+    : { label: "SAR", state: "done", note: "Filed" };
 
   let caseStation: Station;
   let rfi: Station;
@@ -114,6 +126,7 @@ export function sarStations(sar: {
   source: SarSource;
   alertCount: number;
   caseId: number | null;
+  caseOriginAlertId?: number | null;
 }): Station[] {
   const plural = sar.alertCount === 1 ? "alert" : "alerts";
   const alert: Station =
@@ -138,7 +151,7 @@ export function sarStations(sar: {
     {
       label: "Case",
       state: opened ? "current" : "next",
-      note: sar.caseId ? caseReference(sar.caseId) : undefined,
+      note: sar.caseId ? caseReference(sar.caseId, sar.caseOriginAlertId) : undefined,
     },
     { label: "RFI", state: "next" },
     { label: "QA review", state: "next" },

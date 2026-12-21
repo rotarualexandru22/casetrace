@@ -1,5 +1,6 @@
 import type { CasePriority, SarSource, Typology } from "@casetrace/shared";
-import { and, asc, eq, inArray, notExists, notInArray } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, count, eq, exists, inArray, like, notExists, notInArray } from "drizzle-orm";
 import { DAY_MS } from "../../modules/cases/case-policy.js";
 import { recordAudit } from "../../modules/audit/audit-service.js";
 import { lockCustomer } from "../../modules/cases/case-repository.js";
@@ -9,7 +10,7 @@ import { listRecentTransactions } from "../../modules/transactions/transaction-r
 import { toTransaction } from "../../modules/transactions/transaction-service.js";
 import type { AppContext } from "../../types/app-context.js";
 import type { DbOrTx } from "../client.js";
-import { cases, customers, sars, syntheticLabels } from "../schema.js";
+import { alerts, cases, customers, sars, syntheticLabels } from "../schema.js";
 
 type Database = Pick<AppContext, "db">;
 
@@ -98,8 +99,8 @@ async function isTaken(tx: DbOrTx, customerId: number): Promise<boolean> {
   return Boolean(sar ?? open);
 }
 
-// A customer of the wanted kind with no SAR and no case yet, lowest id first.
-async function pickCustomer(ctx: Database, typology: Typology | null) {
+// A customer of the wanted kind with no SAR and no case yet, lowest id first; optionally only those with alerts.
+async function pickCustomer(ctx: Database, typology: Typology | null, withAlerts = false) {
   const labelled = ctx.db
     .select({ id: syntheticLabels.customerId })
     .from(syntheticLabels)
@@ -112,6 +113,9 @@ async function pickCustomer(ctx: Database, typology: Typology | null) {
         typology ? inArray(customers.id, labelled) : notInArray(customers.id, labelled),
         notExists(ctx.db.select().from(sars).where(eq(sars.customerId, customers.id))),
         notExists(ctx.db.select().from(cases).where(eq(cases.customerId, customers.id))),
+        withAlerts
+          ? exists(ctx.db.select().from(alerts).where(eq(alerts.customerId, customers.id)))
+          : undefined,
       ),
     )
     .orderBy(asc(customers.id))
@@ -135,40 +139,78 @@ export async function loadReferrals(ctx: Database, referrals = DEMO_REFERRALS): 
   for (const referral of referrals.filter((r) => !known.has(r.key))) {
     const customerId = await pickCustomer(ctx, referral.typology);
     if (customerId === undefined) continue;
-    const profile = await getCustomerDetail(ctx, customerId);
-    const recent = await listRecentTransactions(ctx.db, customerId, 100);
-    const { who, locations } = prefillSections(profile, recent.map(toTransaction), []);
-    await ctx.db.transaction(async (tx) => {
-      // The live demo may be in use, so the customer is checked again under its lock.
-      await lockCustomer(tx, customerId);
-      if (await isTaken(tx, customerId)) return;
-      const submittedAt = new Date(Date.now() - referral.daysAgo * DAY_MS);
-      const [row] = await tx
-        .insert(sars)
-        .values({
-          customerId,
-          source: referral.source,
-          status: "queued",
-          priority: referral.priority,
-          summary: referral.summary,
-          reason: referral.reason,
-          who,
-          locations,
-          referralKey: referral.key,
-          submittedAt,
-        })
-        .onConflictDoNothing()
-        .returning({ id: sars.id });
-      if (!row) return;
-      added += 1;
-      await recordAudit(tx, {
-        actorId: null,
-        action: "sar.referral_loaded",
-        entityType: "sar",
-        entityId: row.id,
-        after: { customerId, source: referral.source },
-      });
+    const submittedAt = new Date(Date.now() - referral.daysAgo * DAY_MS);
+    if (await insertReferral(ctx, referral, customerId, referral.key, submittedAt)) added += 1;
+  }
+  return added;
+}
+
+// Queues one referral about the customer, unless a SAR or case reached them first; true when added.
+async function insertReferral(
+  ctx: Database,
+  referral: Referral,
+  customerId: number,
+  key: string,
+  submittedAt: Date,
+): Promise<boolean> {
+  const profile = await getCustomerDetail(ctx, customerId);
+  const recent = await listRecentTransactions(ctx.db, customerId, 100);
+  const { who, locations } = prefillSections(profile, recent.map(toTransaction), []);
+  return ctx.db.transaction(async (tx) => {
+    // The live demo may be in use, so the customer is checked again under its lock.
+    await lockCustomer(tx, customerId);
+    if (await isTaken(tx, customerId)) return false;
+    const [row] = await tx
+      .insert(sars)
+      .values({
+        customerId,
+        source: referral.source,
+        status: "queued",
+        priority: referral.priority,
+        summary: referral.summary,
+        reason: referral.reason,
+        who,
+        locations,
+        referralKey: key,
+        submittedAt,
+      })
+      .onConflictDoNothing()
+      .returning({ id: sars.id });
+    if (!row) return false;
+    await recordAudit(tx, {
+      actorId: null,
+      action: "sar.referral_loaded",
+      entityType: "sar",
+      entityId: row.id,
+      after: { customerId, source: referral.source },
     });
+    return true;
+  });
+}
+
+// Keys of referrals written to keep the queue filled, apart from the fixed demo set.
+export const REFILL_KEY_PREFIX = "refill-";
+
+// Tops the SAR queue up to `minimum` with new referrals about customers with alerts, cycling the
+// demo wordings; stops early when no suitable customer is left. Returns how many were added.
+export async function refillQueue(ctx: Database, minimum: number): Promise<number> {
+  const [queued] = await ctx.db.select({ n: count() }).from(sars).where(eq(sars.status, "queued"));
+  const missing = minimum - (queued?.n ?? 0);
+  if (missing <= 0) return 0;
+  const [written] = await ctx.db
+    .select({ n: count() })
+    .from(sars)
+    .where(like(sars.referralKey, `${REFILL_KEY_PREFIX}%`));
+  let next = written?.n ?? 0;
+  let added = 0;
+  // Each wording is tried at most once per missing referral, so an exhausted kind is skipped.
+  for (let tries = 0; added < missing && tries < missing * DEMO_REFERRALS.length; tries += 1) {
+    const referral = DEMO_REFERRALS[next % DEMO_REFERRALS.length]!;
+    next += 1;
+    const customerId = await pickCustomer(ctx, referral.typology, true);
+    if (customerId === undefined) continue;
+    const key = `${REFILL_KEY_PREFIX}${randomUUID()}`;
+    if (await insertReferral(ctx, referral, customerId, key, new Date())) added += 1;
   }
   return added;
 }

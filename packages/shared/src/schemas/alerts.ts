@@ -97,6 +97,7 @@ export type RuleRun = z.infer<typeof ruleRunSchema>;
 
 // "activity" orders by the end of the activity period: one engine run creates all alerts at once.
 export const ALERT_SORTS = ["score", "activity"] as const;
+export const SORT_ORDERS = ["desc", "asc"] as const;
 export const ALERT_ASSIGNEE_FILTERS = ["me", "none"] as const;
 
 export const alertListQuerySchema = paginationQuerySchema
@@ -114,6 +115,7 @@ export const alertListQuerySchema = paginationQuerySchema
     periodFrom: isoDateTimeSchema.optional(),
     periodTo: isoDateTimeSchema.optional(),
     sort: z.enum(ALERT_SORTS).default("score"),
+    order: z.enum(SORT_ORDERS).default("desc"),
   })
   .refine((q) => !q.periodFrom || !q.periodTo || new Date(q.periodFrom) < new Date(q.periodTo), {
     message: "`periodFrom` must be earlier than `periodTo`",
@@ -162,11 +164,18 @@ export const alertDetailSchema = alertSummarySchema.extend({
   transactions: z.array(transactionSchema),
   // The case this alert belongs to, once escalated.
   caseId: z.number().int().nullable(),
+  // The alert that case was opened from, which names it; null for a case opened from a SAR.
+  caseOriginAlertId: z.number().int().nullable(),
   // The SAR that escalated this alert.
   sarId: z.number().int().nullable(),
   // The customer's open case, which further alerts join.
   customerCase: z
-    .object({ id: z.number().int(), assigneeId: z.number().int(), acceptsAlerts: z.boolean() })
+    .object({
+      id: z.number().int(),
+      originAlertId: z.number().int().nullable(),
+      assigneeId: z.number().int(),
+      acceptsAlerts: z.boolean(),
+    })
     .nullable(),
   // Set only for alerts closed as false positives.
   closure: z

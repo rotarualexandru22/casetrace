@@ -12,10 +12,22 @@ test("a QA reviewer reads the dashboard and opens a rule's alerts from it", asyn
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  for (const title of ["1. Alerts per rule", "2. Case ageing", "3. Due dates", "4. Dispositions"]) {
+  for (const title of [
+    "Where the work stands",
+    "Flagged activity by month",
+    "Recent activity",
+    "Alerts per rule",
+    "Case ageing",
+    "Due dates",
+    "Decisions",
+  ]) {
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   }
-  await expect(page.getByText(/as of \d{2} \w{3} \d{4}, \d{2}:\d{2} UTC/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Where the work stands" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(0);
+
+  // The chart has a table view with the same figures, where each count opens its alerts.
+  await page.getByRole("button", { name: "Table" }).click();
 
   // The total under the schedule adds up the rules above it, and the seeded data has alerts.
   const alerts = page.getByRole("table", { name: "Alerts per rule" });

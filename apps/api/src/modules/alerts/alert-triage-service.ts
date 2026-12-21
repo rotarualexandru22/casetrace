@@ -3,6 +3,7 @@ import type { DbOrTx } from "../../db/client.js";
 import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
 import { recordAudit } from "../audit/audit-service.js";
+import { placeAlertInCase } from "./alert-case.js";
 import { findUserName, lockAlert, updateAlert } from "./alert-repository.js";
 import { getAlertDetail } from "./alert-service.js";
 
@@ -34,7 +35,8 @@ function requireOwner(alert: LockedAlert, userId: number): void {
   }
 }
 
-// Takes ownership of an unreviewed alert; repeating it on your own alert changes nothing.
+// Takes an unreviewed alert and puts it into a case in the same step; repeating it on your own
+// alert changes nothing (an older alert still in review is opened with `openAlertAsCase`).
 export function assignAlert(ctx: AppContext, alertId: number, userId: number) {
   return changeAlert(ctx, alertId, async (tx, alert) => {
     if (alert.assigneeId === userId) return;
@@ -52,6 +54,23 @@ export function assignAlert(ctx: AppContext, alertId: number, userId: number) {
       before: alert,
       after,
     });
+    await placeAlertInCase(
+      tx,
+      { id: alertId, customerId: alert.customerId, score: alert.score },
+      userId,
+    );
+  });
+}
+
+// Opens a case for an alert the analyst already reviews, as Assign now does for new ones.
+export function openAlertAsCase(ctx: AppContext, alertId: number, userId: number) {
+  return changeAlert(ctx, alertId, async (tx, alert) => {
+    requireOwner(alert, userId);
+    await placeAlertInCase(
+      tx,
+      { id: alertId, customerId: alert.customerId, score: alert.score },
+      userId,
+    );
   });
 }
 
@@ -80,7 +99,9 @@ export function closeAlert(
   request: CloseAlertRequest,
 ) {
   return changeAlert(ctx, alertId, async (tx, alert) => {
-    requireOwner(alert, userId);
+    // Obvious noise can be cleared without taking the alert; an owned alert only by its owner.
+    const unclaimed = alert.status === "open" && alert.assigneeId === null;
+    if (!unclaimed) requireOwner(alert, userId);
     const closure = { closedReason: request.reason, closedNote: request.note };
     await updateAlert(tx, alertId, {
       status: "closed_false_positive",

@@ -46,6 +46,7 @@ function alert(
     evidence: { summary: "Summary", metrics, params, transactionCount: transactions.length },
     transactions,
     caseId: null,
+    caseOriginAlertId: null,
     sarId: null,
     customerCase: null,
     closure: null,

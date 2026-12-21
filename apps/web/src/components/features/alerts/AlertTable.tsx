@@ -20,6 +20,7 @@ export function AlertTable({
   loading,
   user,
   sort,
+  order,
   openId,
   activeId,
   assigningId,
@@ -33,26 +34,35 @@ export function AlertTable({
   loading: boolean;
   user: SessionUser;
   sort: QueueState["sort"];
+  order: QueueState["order"];
   openId: number | undefined;
   activeId: number | undefined;
   assigningId: number | undefined;
-  onSort: (sort: QueueState["sort"]) => void;
+  onSort: (sort: QueueState["sort"], order: QueueState["order"]) => void;
   onOpen: (id: number) => void;
   onActivate: (id: number) => void;
   onAssign: (id: number) => void;
   onRowKey: (event: KeyboardEvent<HTMLTableRowElement>, row: AlertSummary) => void;
 }) {
+  // A click on the sorted column flips its direction; another column starts highest first.
   const sortHeader = (value: QueueState["sort"], label: ReactNode) => (
     <button
       type="button"
-      onClick={() => onSort(value)}
-      className="inline-flex h-6 items-center gap-1 rounded-sm font-semibold tracking-[0.06em] uppercase hover:text-ink"
+      onClick={() => onSort(value, sort === value && order === "desc" ? "asc" : "desc")}
+      className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-sm font-semibold tracking-[0.06em] uppercase hover:text-ink"
     >
       {label}
-      {sort === value && <SortIcon />}
+      {sort === value && (
+        <span
+          className={`inline-flex transition-transform duration-150 ${order === "asc" ? "rotate-180" : ""}`}
+        >
+          <SortIcon />
+        </span>
+      )}
     </button>
   );
-  const sorted = (value: QueueState["sort"]) => (sort === value ? "descending" : undefined);
+  const sorted = (value: QueueState["sort"]) =>
+    sort === value ? (order === "asc" ? "ascending" : "descending") : undefined;
 
   return (
     <Table>

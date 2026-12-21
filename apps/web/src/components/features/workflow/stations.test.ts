@@ -35,6 +35,26 @@ describe("alertStations", () => {
 
 const base = { alertCount: 2, returned: false, rfiStage: null, rfis: [] };
 
+describe("alert assigned straight into a case", () => {
+  it("skips the SAR station and names the case after the alert", () => {
+    const stations = alertStations("escalated", null, 7, 30);
+    expect(stations.map((station) => station.state)).toEqual([
+      "done",
+      "off",
+      "current",
+      "next",
+      "next",
+    ]);
+    expect(stations[1]?.note).toBe("Skipped");
+    expect(stations[2]?.note).toBe("AL-0030");
+  });
+
+  it("shows a case opened from an alert as having skipped the SAR", () => {
+    const stations = caseStations({ ...base, status: "in_progress", originAlertId: 30 });
+    expect(stations[1]).toEqual({ label: "SAR", state: "off", note: "From the alert" });
+  });
+});
+
 describe("caseStations", () => {
   it("marks a referral without alerts and an investigation under way", () => {
     const stations = caseStations({ ...base, alertCount: 0, status: "in_progress" });

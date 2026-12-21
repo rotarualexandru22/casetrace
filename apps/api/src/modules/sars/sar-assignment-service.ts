@@ -1,4 +1,5 @@
 import type { DbOrTx } from "../../db/client.js";
+import { refillQueue } from "../../db/seed/referrals.js";
 import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
 import { recordAudit } from "../audit/audit-service.js";
@@ -54,8 +55,13 @@ export async function takeSar(ctx: AppContext, sarId: number, userId: number) {
   return getSarDetail(ctx, sarId, userId);
 }
 
+// The demo keeps at least this many SARs waiting, so taking the next one always finds work.
+export const QUEUE_MINIMUM = 3;
+
 // Takes the next SAR in queue order; two analysts asking at once receive different ones.
 export async function takeNextSar(ctx: AppContext, userId: number) {
+  // New referrals are stamped now, so anything already waiting is still handed out first.
+  await refillQueue(ctx, QUEUE_MINIMUM);
   const sarId = await ctx.db.transaction(async (tx) => {
     const sar = await lockNextQueued(tx);
     if (!sar) throw new HttpError(404, "queue_empty", "The SAR queue is empty.");

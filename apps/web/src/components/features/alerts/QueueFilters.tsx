@@ -1,10 +1,10 @@
 import { ALERT_STATUSES, type Rule } from "@casetrace/shared";
 import { Button } from "@/components/ui/Button";
 import { CloseIcon } from "@/components/ui/icons";
-import { Input } from "@/components/ui/Input";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { Select } from "@/components/ui/Select";
 import { formatDate } from "@/lib/format";
-import { DEFAULT_QUEUE, isReversedRange, type QueueState } from "@/lib/queue-params";
+import { DEFAULT_QUEUE, isReversedRange, ownerPatch, type QueueState } from "@/lib/queue-params";
 import { STATUS_LABELS, TYPOLOGY_LABELS } from "./labels";
 
 const STATUS_OPTIONS = [
@@ -94,21 +94,19 @@ export function QueueFilters({
           value={state.minScore ? String(state.minScore) : ""}
           onChange={(e) => onChange({ minScore: Number(e.target.value) || undefined })}
         />
-        <Input
+        <DatePicker
           id="filter-from"
-          label="Activity from (UTC)"
-          type="date"
+          label="Activity from"
           fieldClassName="w-36"
           value={state.from ?? ""}
-          onChange={(e) => onChange({ from: e.target.value || undefined })}
+          onChange={(from) => onChange({ from: from || undefined })}
         />
-        <Input
+        <DatePicker
           id="filter-to"
-          label="Activity to (UTC)"
-          type="date"
+          label="Activity to"
           fieldClassName="w-36"
           value={state.to ?? ""}
-          onChange={(e) => onChange({ to: e.target.value || undefined })}
+          onChange={(to) => onChange({ to: to || undefined })}
           error={isReversedRange(state) ? "Ends before it starts." : undefined}
         />
         <Select
@@ -118,7 +116,7 @@ export function QueueFilters({
           options={OWNER_OPTIONS}
           value={state.assignee ?? ""}
           onChange={(e) =>
-            onChange({ assignee: (e.target.value || undefined) as QueueState["assignee"] })
+            onChange(ownerPatch(state, (e.target.value || undefined) as QueueState["assignee"]))
           }
         />
       </div>

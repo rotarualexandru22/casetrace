@@ -1,4 +1,4 @@
-import type { Station, StationState } from "./stations";
+import { OPTIONAL_STATIONS, type Station, type StationState } from "./stations";
 
 const SR_STATE: Record<StationState, string> = {
   done: "done",
@@ -107,6 +107,13 @@ export function WorkflowLine({
             >
               {station.label}
               <span className="sr-only">, {SR_STATE[station.state]}</span>
+            </span>
+            {/* Every station keeps this row, so names and notes stay level; an optional one without its own note fills it. */}
+            <span className="-mt-1 min-h-[0.9rem] text-label text-ink-secondary">
+              {/* Too long for five columns on a phone; the station reads the same without it. */}
+              {OPTIONAL_STATIONS.has(station.label) && !station.note && (
+                <span className="hidden sm:inline">(optional)</span>
+              )}
             </span>
             {station.note && (
               <span className="w-full truncate text-xs text-ink-secondary" title={station.note}>

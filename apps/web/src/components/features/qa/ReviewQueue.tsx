@@ -83,7 +83,7 @@ export function ReviewQueue() {
                       href={`/cases/${row.caseId}`}
                       className="font-mono text-xs font-medium underline"
                     >
-                      {caseReference(row.caseId)}
+                      {caseReference(row.caseId, row.originAlertId)}
                     </Link>
                   </Td>
                   <Td>{row.customerName}</Td>

@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { alerts, alertTransactions, auditLog, ruleRuns, rules } from "../../db/schema.js";
+import { alerts, alertTransactions, auditLog, ruleRuns, rules, users } from "../../db/schema.js";
 import { ensureRules } from "../../rules-engine/engine.js";
 import { addTransactions, makeCustomer } from "../../test/factory.js";
 import { createTestApp, ROLE_EMAILS, signedInAgent, type TestApp } from "../../test/test-app.js";
@@ -106,6 +106,12 @@ describe("/api/alerts", () => {
     });
   });
 
+  it("lists the lowest score first when asked", async () => {
+    const res = await agent.get(`/api/alerts?customerId=${customerId}&order=asc`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((a: { id: number }) => a.id)).toEqual([lowId, highId]);
+  });
+
   it("filters by status, minimum score and rule", async () => {
     const open = await agent.get(`/api/alerts?customerId=${customerId}&status=open`);
     expect(open.body.data.map((a: { id: number }) => a.id)).toEqual([highId]);
@@ -116,10 +122,10 @@ describe("/api/alerts", () => {
   });
 
   it("rejects invalid filters", async () => {
-    const res = await agent.get("/api/alerts?minScore=101&status=maybe&sort=random");
+    const res = await agent.get("/api/alerts?minScore=101&status=maybe&sort=random&order=up");
     expect(res.status).toBe(400);
     expect(Object.keys(res.body.error.details)).toEqual(
-      expect.arrayContaining(["minScore", "status", "sort"]),
+      expect.arrayContaining(["minScore", "status", "sort", "order"]),
     );
   });
 
@@ -161,6 +167,26 @@ describe("/api/alerts", () => {
     let other: typeof agent;
     const closure = { reason: "documented_activity", note: "Salary run matches the payroll file." };
 
+    // A fresh open alert like the high one, for a customer of its own unless one is given.
+    async function newAlert(owner?: number): Promise<{ id: number; customerId: number }> {
+      const [source] = await t.ctx.db.select().from(alerts).where(eq(alerts.id, highId));
+      const target = owner ?? (await makeCustomer(t.ctx.db)).customerId;
+      const { id: _id, ...copy } = source!;
+      const [added] = await t.ctx.db
+        .insert(alerts)
+        .values({
+          ...copy,
+          status: "open",
+          assigneeId: null,
+          customerId: target,
+          dedupeKey: `TEST:${target}:${Math.random().toString(36).slice(2)}`,
+        })
+        .returning({ id: alerts.id });
+      return { id: added!.id, customerId: target };
+    }
+    const userId = async (email: string) =>
+      (await t.ctx.db.select().from(users).where(eq(users.email, email)))[0]!.id;
+
     beforeAll(async () => {
       analyst = await signedInAgent(t.app, ROLE_EMAILS.analyst);
       other = await signedInAgent(t.app, ROLE_EMAILS.analyst2);
@@ -169,59 +195,121 @@ describe("/api/alerts", () => {
     it("is limited to analysts", async () => {
       expect((await request(t.app).post(`/api/alerts/${highId}/assign`)).status).toBe(401);
       expect((await agent.post(`/api/alerts/${highId}/assign`)).status).toBe(403);
+      expect((await agent.post(`/api/alerts/${highId}/open-case`)).status).toBe(403);
       const admin = await signedInAgent(t.app, ROLE_EMAILS.admin);
       expect((await admin.post(`/api/alerts/${highId}/close`).send(closure)).status).toBe(403);
     });
 
-    it("refuses to close an alert nobody owns", async () => {
-      const res = await analyst.post(`/api/alerts/${highId}/close`).send(closure);
-      expect(res.status).toBe(409);
-      expect(res.body.error.code).toBe("not_alert_owner");
+    it("opens a case named after the alert when assigning it, and audits each step", async () => {
+      const res = await analyst.post(`/api/alerts/${highId}/assign`);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ status: "escalated", assigneeName: "Ana Analyst" });
+      const caseId = res.body.caseId as number;
+      expect(caseId).toBeGreaterThan(0);
+
+      const opened = await analyst.get(`/api/cases/${caseId}`);
+      expect(opened.body).toMatchObject({
+        originAlertId: highId,
+        status: "open",
+        priority: "high",
+        assigneeName: "Ana Analyst",
+        alertCount: 1,
+      });
+      // An alert already in a case cannot be taken again, by anyone.
+      expect((await other.post(`/api/alerts/${highId}/assign`)).body.error.code).toBe(
+        "alert_closed",
+      );
+
+      const entries = await t.ctx.db
+        .select({ action: auditLog.action })
+        .from(auditLog)
+        .where(and(eq(auditLog.entityType, "alert"), eq(auditLog.entityId, String(highId))))
+        .orderBy(asc(auditLog.id));
+      expect(entries.map((e) => e.action)).toEqual(["alert.assigned", "alert.escalated"]);
+      const created = await t.ctx.db
+        .select({ action: auditLog.action })
+        .from(auditLog)
+        .where(and(eq(auditLog.entityType, "case"), eq(auditLog.entityId, String(caseId))));
+      expect(created.map((e) => e.action)).toEqual(["case.created"]);
     });
 
-    it("assigns an alert once and names the owner to others", async () => {
-      const first = await analyst.post(`/api/alerts/${highId}/assign`);
-      expect(first.status).toBe(200);
-      expect(first.body).toMatchObject({ status: "in_review", assigneeName: "Ana Analyst" });
-      expect((await analyst.post(`/api/alerts/${highId}/assign`)).status).toBe(200);
-
-      const taken = await other.post(`/api/alerts/${highId}/assign`);
-      expect(taken.status).toBe(409);
-      expect(taken.body.error.code).toBe("alert_taken");
-      expect(taken.body.error.message).toContain("Ana Analyst");
-      expect((await other.post(`/api/alerts/${highId}/release`)).status).toBe(409);
-
-      const mine = await analyst.get(`/api/alerts?customerId=${customerId}&assignee=me`);
-      expect(mine.body.data.map((a: { id: number }) => a.id)).toEqual([highId]);
-      const free = await analyst.get(`/api/alerts?customerId=${customerId}&assignee=none`);
-      expect(free.body.data.map((a: { id: number }) => a.id)).toEqual([lowId]);
+    it("adds a second alert of the same customer to the analyst's open case", async () => {
+      const first = await newAlert();
+      const second = await newAlert(first.customerId);
+      const a = await analyst.post(`/api/alerts/${first.id}/assign`);
+      const b = await analyst.post(`/api/alerts/${second.id}/assign`);
+      expect(b.body.caseId).toBe(a.body.caseId);
+      const opened = await analyst.get(`/api/cases/${a.body.caseId}`);
+      expect(opened.body).toMatchObject({ originAlertId: first.id, alertCount: 2 });
     });
 
-    it("releases an alert back to the queue", async () => {
-      const res = await analyst.post(`/api/alerts/${highId}/release`);
-      expect(res.body).toMatchObject({ status: "open", assigneeId: null, assigneeName: null });
+    it("refuses when the customer's open case belongs to another analyst", async () => {
+      const first = await newAlert();
+      const second = await newAlert(first.customerId);
+      expect((await other.post(`/api/alerts/${first.id}/assign`)).status).toBe(200);
+
+      const refused = await analyst.post(`/api/alerts/${second.id}/assign`);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("customer_case_owned");
+      expect(refused.body.error.message).toContain("owned by Ben Analyst");
+      // The whole change rolled back: the alert is still unreviewed and unassigned.
+      const after = await analyst.get(`/api/alerts/${second.id}`);
+      expect(after.body).toMatchObject({ status: "open", assigneeId: null });
     });
 
-    it("lets one of two simultaneous claims win and keeps the other out", async () => {
-      const [source] = await t.ctx.db.select().from(alerts).where(eq(alerts.id, highId));
-      const { customerId: contested } = await makeCustomer(t.ctx.db);
-      const { id: _id, ...copy } = source!;
-      const [added] = await t.ctx.db
-        .insert(alerts)
-        .values({ ...copy, customerId: contested, dedupeKey: `TEST:${contested}:race` })
-        .returning({ id: alerts.id });
-      const raceId = added!.id;
+    it("ends two simultaneous assigns of one customer's alerts in one case", async () => {
+      const first = await newAlert();
+      const second = await newAlert(first.customerId);
+      const results = await Promise.all(
+        [first.id, second.id].map((id) => analyst.post(`/api/alerts/${id}/assign`)),
+      );
+      expect(results.map((res) => res.status)).toEqual([200, 200]);
+      expect(results[0]!.body.caseId).toBe(results[1]!.body.caseId);
+    });
 
+    it("lets only one of two analysts take the same alert", async () => {
+      const { id } = await newAlert();
       const claims = await Promise.all(
-        [analyst, other].map((who) => who.post(`/api/alerts/${raceId}/assign`)),
+        [analyst, other].map((who) => who.post(`/api/alerts/${id}/assign`)),
       );
       expect(claims.map((res) => res.status).sort()).toEqual([200, 409]);
-      const [winner, loser] = claims[0]!.status === 200 ? [analyst, other] : [other, analyst];
+    });
 
-      const refused = await loser.post(`/api/alerts/${raceId}/close`).send(closure);
-      expect(refused.status).toBe(409);
+    it("opens a case for an alert its owner already reviews", async () => {
+      const { id } = await newAlert();
+      const ana = await userId(ROLE_EMAILS.analyst);
+      await t.ctx.db
+        .update(alerts)
+        .set({ status: "in_review", assigneeId: ana })
+        .where(eq(alerts.id, id));
+
+      const refused = await other.post(`/api/alerts/${id}/open-case`);
       expect(refused.body.error.code).toBe("not_alert_owner");
-      expect((await winner.post(`/api/alerts/${raceId}/release`)).status).toBe(200);
+      const res = await analyst.post(`/api/alerts/${id}/open-case`);
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe("escalated");
+      expect((await analyst.get(`/api/cases/${res.body.caseId}`)).body.originAlertId).toBe(id);
+    });
+
+    it("clears an unassigned alert straight away, and an owned one only by its owner", async () => {
+      const loose = await newAlert();
+      const cleared = await analyst.post(`/api/alerts/${loose.id}/close`).send(closure);
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.status).toBe("closed_false_positive");
+      expect(cleared.body.closure).toMatchObject({ ...closure, closedByName: "Ana Analyst" });
+
+      const owned = await newAlert();
+      const ana = await userId(ROLE_EMAILS.analyst);
+      await t.ctx.db
+        .update(alerts)
+        .set({ status: "in_review", assigneeId: ana })
+        .where(eq(alerts.id, owned.id));
+      const refused = await other.post(`/api/alerts/${owned.id}/close`).send(closure);
+      expect(refused.body.error.code).toBe("not_alert_owner");
+      expect((await analyst.post(`/api/alerts/${owned.id}/release`)).body).toMatchObject({
+        status: "open",
+        assigneeId: null,
+      });
     });
 
     it("requires a known reason and a real note", async () => {
@@ -232,29 +320,6 @@ describe("/api/alerts", () => {
       expect(Object.keys(res.body.error.details)).toEqual(
         expect.arrayContaining(["reason", "note"]),
       );
-    });
-
-    it("closes an owned alert, keeps the reason and audits every step", async () => {
-      await analyst.post(`/api/alerts/${highId}/assign`);
-      const res = await analyst.post(`/api/alerts/${highId}/close`).send(closure);
-      expect(res.status).toBe(200);
-      expect(res.body.status).toBe("closed_false_positive");
-      expect(res.body.closure).toMatchObject({ ...closure, closedByName: "Ana Analyst" });
-
-      const again = await analyst.post(`/api/alerts/${highId}/assign`);
-      expect(again.body.error.code).toBe("alert_closed");
-
-      const entries = await t.ctx.db
-        .select({ action: auditLog.action })
-        .from(auditLog)
-        .where(and(eq(auditLog.entityType, "alert"), eq(auditLog.entityId, String(highId))))
-        .orderBy(asc(auditLog.id));
-      expect(entries.map((e) => e.action)).toEqual([
-        "alert.assigned",
-        "alert.released",
-        "alert.assigned",
-        "alert.closed_false_positive",
-      ]);
     });
   });
 });

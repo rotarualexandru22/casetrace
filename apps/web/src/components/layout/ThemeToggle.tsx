@@ -11,9 +11,15 @@ export function ThemeToggle({ variant = "ghost" }: { variant?: ButtonProps["vari
   const next: Theme = theme === "dark" ? "light" : "dark";
 
   return (
-    <Button variant={variant} onClick={() => applyTheme(next)} aria-label={`Use ${next} theme`}>
+    <Button
+      variant={variant}
+      onClick={() => applyTheme(next)}
+      aria-label={`Use ${next} theme`}
+      title={`Use ${next} theme`}
+      size="iconSm"
+      className="rounded-full"
+    >
       {theme === "dark" ? <SunIcon /> : <MoonIcon />}
-      <span className="hidden md:inline">{theme === "dark" ? "Light" : "Dark"}</span>
     </Button>
   );
 }

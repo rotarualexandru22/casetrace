@@ -1,5 +1,12 @@
-import { CASE_AGE_BANDS, dashboardSchema, QA_CHECKS, type Dashboard } from "@casetrace/shared";
-import { eq } from "drizzle-orm";
+import {
+  CASE_AGE_BANDS,
+  dashboardPulseSchema,
+  dashboardSchema,
+  QA_CHECKS,
+  type Dashboard,
+  type DashboardPulse,
+} from "@casetrace/shared";
+import { count, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { alerts, cases, users } from "../../db/schema.js";
@@ -135,7 +142,7 @@ describe("/api/dashboard", () => {
   it("counts a case approved before its due date as closed on time", async () => {
     const before = await read();
     const { ids, customerId } = await makeAlerts(70);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const caseId = (await openCase(analyst, customerId, ids)).id;
     expect((await analyst.post(`/api/cases/${caseId}/start`)).status).toBe(200);
     await t.ctx.db.update(cases).set({ priority: "medium" }).where(eq(cases.id, caseId));
@@ -154,7 +161,7 @@ describe("/api/dashboard", () => {
   it("tracks a late case from past due, through a QA return, to closed late", async () => {
     const before = await read();
     const { ids, customerId } = await makeAlerts(85);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const caseId = (await openCase(analyst, customerId, ids)).id;
     expect((await analyst.post(`/api/cases/${caseId}/start`)).status).toBe(200);
     // Opened 40 days ago and due 10 days ago.
@@ -199,5 +206,60 @@ describe("/api/dashboard", () => {
     expect(diff((d) => returnReason(d, "analysis_insufficient"))).toBe(1);
     expect(diff((d) => returnReason(d, "narrative_unclear"))).toBe(1);
     expect(diff((d) => returnReason(d, "rfi_needed"))).toBe(0);
+  });
+  describe("pulse", () => {
+    const pulse = async (who: Agent = admin) => {
+      const res = await who.get("/api/dashboard/pulse");
+      expect(res.status).toBe(200);
+      return dashboardPulseSchema.parse(res.body);
+    };
+    const month = (p: DashboardPulse, key: string) =>
+      p.flaggedByMonth.find((row) => row.month === key)?.alerts ?? 0;
+
+    it("requires a session and lists every month between the first and last flagged activity", async () => {
+      expect((await request(t.app).get("/api/dashboard/pulse")).status).toBe(401);
+      for (const who of [analyst, qa, admin]) await pulse(who);
+
+      const p = await pulse();
+      const [stored] = await t.ctx.db.select({ total: count() }).from(alerts);
+      expect(p.flaggedByMonth.reduce((sum, row) => sum + row.alerts, 0)).toBe(stored!.total);
+      // Consecutive months, oldest first, with empty months kept as zero.
+      for (const [index, row] of p.flaggedByMonth.entries()) {
+        if (index === 0) continue;
+        const previous = new Date(`${p.flaggedByMonth[index - 1]!.month}-01T00:00:00Z`);
+        previous.setUTCMonth(previous.getUTCMonth() + 1);
+        expect(row.month).toBe(previous.toISOString().slice(0, 7));
+      }
+    });
+
+    it("moves records along the stations and lists the newest workflow actions first", async () => {
+      const before = await pulse(analyst);
+      const { ids } = await makeAlerts(60, 60);
+      // Assigning an alert opens its case, so it moves from the Alert station to the Case station.
+      expect((await analyst.post(`/api/alerts/${ids[0]}/assign`)).status).toBe(200);
+      const after = await pulse(analyst);
+
+      const diff = (pick: (p: DashboardPulse) => number) => pick(after) - pick(before);
+      expect(diff((p) => p.stations.alertsUnreviewed)).toBe(1);
+      expect(diff((p) => p.stations.alertsInReview)).toBe(0);
+      expect(diff((p) => p.stations.casesInvestigating)).toBe(1);
+      expect(diff((p) => month(p, "2026-09"))).toBe(2);
+
+      const [me] = await t.ctx.db.select().from(users).where(eq(users.id, analystId));
+      const newest = after.activity.slice(0, 3);
+      expect(newest.map((event) => event.action).sort()).toEqual(
+        ["alert.assigned", "alert.escalated", "case.created"].sort(),
+      );
+      expect(newest.every((event) => event.actor === me!.name)).toBe(true);
+      expect(after.activity.length).toBeLessThanOrEqual(10);
+      const times = after.activity.map((event) => Date.parse(event.at));
+      expect(times).toEqual([...times].sort((a, b) => b - a));
+    });
+
+    it("never lists sign-ins in the activity feed", async () => {
+      await signedInAgent(t.app, ROLE_EMAILS.qa);
+      const p = await pulse();
+      expect(p.activity.some((event) => event.action.startsWith("auth."))).toBe(false);
+    });
   });
 });

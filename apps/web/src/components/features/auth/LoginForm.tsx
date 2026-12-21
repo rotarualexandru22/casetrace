@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ServerNotice } from "@/components/layout/ServerNotice";
 import { Button } from "@/components/ui/Button";
+import { EyeClosedIcon, EyeIcon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/Input";
 import { Notice } from "@/components/ui/Notice";
 import { SESSION_KEY } from "@/hooks/use-session";
@@ -99,10 +100,17 @@ export function LoginForm() {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={errors.password}
-          trailing={
-            <Button onClick={() => setVisible((value) => !value)} aria-pressed={visible}>
-              {visible ? "Hide" : "Show"}
-              <span className="sr-only"> password</span>
+          inset={
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => setVisible((value) => !value)}
+              aria-label="Show password"
+              aria-pressed={visible}
+              title={visible ? "Hide password" : "Show password"}
+              className="text-ink-secondary hover:text-ink"
+            >
+              {visible ? <EyeIcon /> : <EyeClosedIcon />}
             </Button>
           }
         />

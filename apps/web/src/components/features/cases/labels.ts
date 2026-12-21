@@ -1,4 +1,5 @@
 import type { CasePriority, CaseStatus, RfiOutcome, RfiStage } from "@casetrace/shared";
+import { alertReference } from "@/lib/format";
 
 export const CASE_STATUS_LABELS: Record<CaseStatus, string> = {
   open: "Open",
@@ -30,7 +31,9 @@ export const RFI_OUTCOME_LABELS: Record<RfiOutcome, string> = {
   no_response: "No response",
 };
 
-export const caseReference = (id: number) => `CS-${String(id).padStart(4, "0")}`;
+// A case opened from an alert keeps that alert's name (AL-0030); one opened from a SAR is CS-0001.
+export const caseReference = (id: number, originAlertId?: number | null) =>
+  originAlertId ? alertReference(originAlertId) : `CS-${String(id).padStart(4, "0")}`;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

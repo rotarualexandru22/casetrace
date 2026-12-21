@@ -3,10 +3,12 @@
 import type { AlertDetail, AlertSummary, CloseAlertRequest, Paginated } from "@casetrace/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/ui/ToastProvider";
+import { caseReference } from "@/components/features/cases/labels";
 import { api } from "@/lib/api";
+import { settleSlowly } from "@/lib/fetch-delay";
 import { alertReference } from "@/lib/format";
 
-// The three triage actions and how the cached queue and evidence follow them.
+// The triage actions and how the cached queue and evidence follow them.
 export function useTriage() {
   const client = useQueryClient();
   const notify = useToast();
@@ -43,13 +45,32 @@ export function useTriage() {
   const markStale = () =>
     void client.invalidateQueries({ queryKey: ["alerts"], refetchType: "none" });
 
+  // Says which case the alert went into, with a link to it.
+  function announceCase(detail: AlertDetail) {
+    show(detail);
+    markStale();
+    void client.invalidateQueries({ queryKey: ["cases"] });
+    if (!detail.caseId) return;
+    const name = caseReference(detail.caseId, detail.caseOriginAlertId);
+    const joined = detail.caseOriginAlertId !== detail.id;
+    notify(
+      joined ? `${alertReference(detail.id)} added to ${name}.` : `${name} opened as a case.`,
+      "success",
+      { href: `/cases/${detail.caseId}`, label: `Open ${name}` },
+    );
+  }
+
+  // Assigning opens the alert as a case; the wait stands in for a slower case system.
   const assign = useMutation({
-    mutationFn: api.assignAlert,
-    onSuccess: (detail) => {
-      show(detail);
-      markStale();
-      notify(`${alertReference(detail.id)} assigned to you.`);
-    },
+    mutationFn: (id: number) => settleSlowly(api.assignAlert(id)),
+    onSuccess: announceCase,
+    onError,
+  });
+
+  // An alert already in review is opened as a case the same way.
+  const openCase = useMutation({
+    mutationFn: (id: number) => settleSlowly(api.openAlertCase(id)),
+    onSuccess: announceCase,
     onError,
   });
 
@@ -74,7 +95,7 @@ export function useTriage() {
     onError: (error, { id }) => onError(error, id),
   });
 
-  return { assign, release, close };
+  return { assign, openCase, release, close };
 }
 
 export type Triage = ReturnType<typeof useTriage>;

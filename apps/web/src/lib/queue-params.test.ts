@@ -1,6 +1,12 @@
 import { alertListQuerySchema } from "@casetrace/shared";
 import { describe, expect, it } from "vitest";
-import { apiAlertQuery, DEFAULT_QUEUE, queueSearch, readQueueState } from "./queue-params";
+import {
+  apiAlertQuery,
+  DEFAULT_QUEUE,
+  ownerPatch,
+  queueSearch,
+  readQueueState,
+} from "./queue-params";
 import { safeReturnPath } from "./safe-path";
 
 const read = (search: string) => readQueueState(new URLSearchParams(search));
@@ -17,19 +23,32 @@ describe("queue view in the address", () => {
   });
 
   it("round-trips a filtered view", () => {
-    const search = "status=all&rule=P2P_CRYPTO&minScore=70&assignee=me&page=3&alert=42";
+    const search = "status=all&rule=P2P_CRYPTO&minScore=70&assignee=me&order=asc&page=3&alert=42";
     expect(read(queueSearch(read(search)))).toEqual(read(search));
   });
 
   it("builds a query the API accepts, including the whole last day", () => {
-    const query = apiAlertQuery(read("rule=P2P_CRYPTO&from=2026-09-01&to=2026-09-30"));
+    const query = apiAlertQuery(read("rule=P2P_CRYPTO&order=asc&from=2026-09-01&to=2026-09-30"));
     const parsed = alertListQuerySchema.parse(Object.fromEntries(new URLSearchParams(query)));
     expect(parsed).toMatchObject({
       status: "open",
       ruleCode: "P2P_CRYPTO",
+      order: "asc",
       periodFrom: "2026-09-01T00:00:00.000Z",
       periodTo: "2026-10-01T00:00:00.000Z",
     });
+  });
+});
+
+describe("owner filter", () => {
+  it("shows your own alerts in every state, since taking one starts its review", () => {
+    expect(ownerPatch(DEFAULT_QUEUE, "me")).toEqual({ assignee: "me", status: "all" });
+  });
+
+  it("keeps a state the analyst chose, and leaves unassigned alerts unreviewed", () => {
+    expect(ownerPatch({ ...DEFAULT_QUEUE, status: "in_review" }, "me")).toEqual({ assignee: "me" });
+    expect(ownerPatch(DEFAULT_QUEUE, "none")).toEqual({ assignee: "none" });
+    expect(ownerPatch(DEFAULT_QUEUE, undefined)).toEqual({ assignee: undefined });
   });
 });
 

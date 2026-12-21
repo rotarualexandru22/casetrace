@@ -97,6 +97,8 @@ export type CaseListQuery = z.infer<typeof caseListQuerySchema>;
 
 export const caseSummarySchema = z.object({
   id: z.number().int(),
+  // The alert the case was opened from, which names it (AL-0030); null for cases opened from a SAR.
+  originAlertId: z.number().int().nullable(),
   status: caseStatusSchema,
   priority: casePrioritySchema,
   assigneeId: z.number().int(),

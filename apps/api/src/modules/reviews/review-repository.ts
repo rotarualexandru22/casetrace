@@ -75,6 +75,7 @@ export async function listWaiting(db: DbOrTx, query: ReviewQueueQuery) {
     db
       .select({
         caseId: cases.id,
+        originAlertId: cases.originAlertId,
         customerName: customers.name,
         priority: cases.priority,
         status: cases.status,

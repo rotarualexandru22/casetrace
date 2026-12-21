@@ -22,6 +22,7 @@ const optionalTimestamp = timestamp.nullable();
 
 const ageingRow = z.object({
   id: z.coerce.number().int(),
+  origin_alert_id: z.coerce.number().int().nullable(),
   status: z.enum(cases.status.enumValues),
   priority: z.enum(cases.priority.enumValues),
   assignee_id: z.coerce.number().int(),
@@ -77,7 +78,7 @@ export function selectCaseAgeing(
   return queryRows(
     db,
     sql`
-      SELECT c.id, c.status, c.priority, c.opened_at, c.sla_due_at,
+      SELECT c.id, c.origin_alert_id, c.status, c.priority, c.opened_at, c.sla_due_at,
              u.id AS assignee_id, u.name AS assignee_name,
              cu.id AS customer_id, cu.name AS customer_name, cu.country AS customer_country,
              cu.type AS customer_type, cu.risk_rating AS customer_risk_rating,
@@ -149,7 +150,12 @@ export async function lockCustomer(db: DbOrTx, customerId: number): Promise<void
 
 export async function findOpenCase(db: DbOrTx, customerId: number) {
   const [row] = await db
-    .select({ id: cases.id, assigneeId: cases.assigneeId, status: cases.status })
+    .select({
+      id: cases.id,
+      originAlertId: cases.originAlertId,
+      assigneeId: cases.assigneeId,
+      status: cases.status,
+    })
     .from(cases)
     .where(
       and(
@@ -168,12 +174,14 @@ export async function findCaseCustomer(db: DbOrTx, caseId: number): Promise<numb
   return row?.customerId;
 }
 
-export async function findCaseIdForAlert(db: DbOrTx, alertId: number): Promise<number | null> {
+// The case an alert belongs to, with the alert that case was opened from (which names it).
+export async function findCaseForAlert(db: DbOrTx, alertId: number) {
   const [row] = await db
-    .select({ caseId: caseAlerts.caseId })
+    .select({ caseId: caseAlerts.caseId, originAlertId: cases.originAlertId })
     .from(caseAlerts)
+    .innerJoin(cases, eq(cases.id, caseAlerts.caseId))
     .where(eq(caseAlerts.alertId, alertId));
-  return row?.caseId ?? null;
+  return row ?? null;
 }
 
 export async function insertCase(db: DbOrTx, values: typeof cases.$inferInsert): Promise<number> {

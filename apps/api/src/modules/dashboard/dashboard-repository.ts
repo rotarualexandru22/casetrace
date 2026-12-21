@@ -1,4 +1,4 @@
-import { CASE_AGE_BANDS, QA_RETURN_REASONS } from "@casetrace/shared";
+import { ACTIVITY_ACTIONS, CASE_AGE_BANDS, QA_RETURN_REASONS } from "@casetrace/shared";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { DbOrTx } from "../../db/client.js";
@@ -173,4 +173,96 @@ export async function selectOutcomes(db: DbOrTx) {
   );
   if (!row) throw new Error("Outcome query returned no row");
   return row;
+}
+
+const stationsRow = z.object({
+  alerts_unreviewed: count,
+  alerts_in_review: count,
+  sars_queued: count,
+  sars_assigned: count,
+  cases_investigating: count,
+  cases_overdue: count,
+  cases_awaiting_rfi: count,
+  cases_awaiting_qa: count,
+  cases_closed: count,
+});
+
+// How many records wait at each station of the line right now.
+export async function selectStations(db: DbOrTx, now: Date) {
+  const [row] = await queryRows(
+    db,
+    sql`
+      SELECT
+        (SELECT COUNT(*) FROM alerts WHERE status = 'open') AS alerts_unreviewed,
+        (SELECT COUNT(*) FROM alerts WHERE status = 'in_review') AS alerts_in_review,
+        (SELECT COUNT(*) FROM sars WHERE status = 'queued') AS sars_queued,
+        (SELECT COUNT(*) FROM sars WHERE status = 'assigned') AS sars_assigned,
+        (SELECT COUNT(*) FROM cases WHERE status IN ('open', 'in_progress')) AS cases_investigating,
+        (SELECT COUNT(*) FROM cases c WHERE ${isOpen} AND c.sla_due_at < ${now}::timestamptz)
+          AS cases_overdue,
+        (SELECT COUNT(*) FROM cases WHERE status = 'pending_rfi') AS cases_awaiting_rfi,
+        (SELECT COUNT(*) FROM cases WHERE status = 'pending_qa') AS cases_awaiting_qa,
+        (SELECT COUNT(*) FROM cases c WHERE ${isClosed}) AS cases_closed
+    `,
+    stationsRow,
+  );
+  return row!;
+}
+
+const monthRow = z.object({ month: z.string(), alerts: count });
+
+// Alerts by the month their flagged activity ended, every month from the first to the last listed.
+export function selectFlaggedByMonth(db: DbOrTx) {
+  return queryRows(
+    db,
+    sql`
+      WITH bounds AS (
+        SELECT date_trunc('month', MIN(period_end) AT TIME ZONE 'UTC') AS first_month,
+               date_trunc('month', MAX(period_end) AT TIME ZONE 'UTC') AS last_month
+        FROM alerts
+      ),
+      months AS (
+        SELECT generate_series(first_month, last_month, interval '1 month') AS month
+        FROM bounds
+        WHERE first_month IS NOT NULL
+      )
+      SELECT to_char(m.month, 'YYYY-MM') AS month, COUNT(a.id) AS alerts
+      FROM months m
+      LEFT JOIN alerts a ON date_trunc('month', a.period_end AT TIME ZONE 'UTC') = m.month
+      GROUP BY m.month
+      ORDER BY m.month
+    `,
+    monthRow,
+  );
+}
+
+const activityRow = z.object({
+  id: z.coerce.number().int().positive(),
+  at: z.coerce.date(),
+  actor: z.string().nullable(),
+  action: z.enum(ACTIVITY_ACTIONS),
+  entity_type: z.string(),
+  entity_id: z.string().nullable(),
+  case_origin_alert_id: z.coerce.number().int().nullable(),
+});
+
+// The latest audited workflow actions, newest first; sign-ins and rule tuning stay out.
+export function selectActivity(db: DbOrTx, limit: number) {
+  return queryRows(
+    db,
+    sql`
+      SELECT l.id, l.at, u.name AS actor, l.action, l.entity_type, l.entity_id,
+             k.origin_alert_id AS case_origin_alert_id
+      FROM audit_log l
+      LEFT JOIN users u ON u.id = l.actor_id
+      LEFT JOIN cases k ON l.entity_type = 'case' AND l.entity_id = k.id::text
+      WHERE l.action IN (${sql.join(
+        ACTIVITY_ACTIONS.map((action) => sql`${action}`),
+        sql`, `,
+      )})
+      ORDER BY l.at DESC, l.id DESC
+      LIMIT ${limit}
+    `,
+    activityRow,
+  );
 }

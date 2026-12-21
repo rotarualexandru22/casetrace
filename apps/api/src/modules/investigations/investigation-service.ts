@@ -69,7 +69,8 @@ export async function loadInvestigation(db: DbOrTx, caseId: number): Promise<Inv
         code,
         origin: finding === undefined ? choice!.origin : "suggested",
         evidence: finding ?? choice?.evidence ?? null,
-        decision: choice?.decision ?? null,
+        // A suggested flag counts as confirmed until the analyst removes (dismisses) it.
+        decision: choice?.decision ?? (finding === undefined ? null : "confirmed"),
       },
     ];
   });

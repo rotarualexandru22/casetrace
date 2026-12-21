@@ -66,14 +66,24 @@ export function AlertDrawer({
               </p>
             )}
           </div>
-          <Button variant="ghost" onClick={onDismiss} aria-label="Close evidence" className="px-2">
+          <Button
+            size="icon"
+            onClick={onDismiss}
+            aria-label="Close evidence"
+            className="shrink-0 rounded-xl"
+          >
             <CloseIcon />
           </Button>
         </div>
         {alert && (
           <WorkflowLine
             label="Where this alert stands"
-            stations={alertStations(alert.status, detail?.sarId, detail?.caseId)}
+            stations={alertStations(
+              alert.status,
+              detail?.sarId,
+              detail?.caseId,
+              detail?.caseOriginAlertId,
+            )}
             className="mt-4"
           />
         )}

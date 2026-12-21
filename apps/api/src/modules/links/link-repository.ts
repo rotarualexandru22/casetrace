@@ -27,6 +27,7 @@ const linkRow = z.object({
   risk_rating: z.enum(customers.riskRating.enumValues),
   open_alerts: z.coerce.number().int(),
   case_id: z.coerce.number().int().nullable(),
+  case_origin_alert_id: z.coerce.number().int().nullable(),
   case_status: z.enum(cases.status.enumValues).nullable(),
 });
 
@@ -119,11 +120,11 @@ export function selectLinks(db: DbOrTx, customerId: number) {
              c.name, c.type, c.country, c.risk_rating,
              (SELECT COUNT(*) FROM alerts a
               WHERE a.customer_id = c.id AND a.status IN ('open', 'in_review')) AS open_alerts,
-             lc.id AS case_id, lc.status AS case_status
+             lc.id AS case_id, lc.origin_alert_id AS case_origin_alert_id, lc.status AS case_status
       FROM ranked r
       JOIN customers c ON c.id = r.customer_id
       LEFT JOIN LATERAL (
-        SELECT k.id, k.status
+        SELECT k.id, k.origin_alert_id, k.status
         FROM cases k
         WHERE k.customer_id = c.id
         ORDER BY (k.status NOT IN ('closed_reviewed', 'closed_escalated')) DESC,

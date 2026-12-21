@@ -453,10 +453,13 @@ export const cases = pgTable(
       .references(() => users.id),
     openedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     slaDueAt: timestamp({ withTimezone: true }).notNull(),
+    // The alert a case was opened from, which also names it; empty for cases opened from a SAR.
+    originAlertId: bigint({ mode: "number" }).references(() => alerts.id),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    unique("cases_origin_alert_id_key").on(t.originAlertId),
     // A customer has at most one case that is not closed.
     uniqueIndex("cases_one_open_per_customer")
       .on(t.customerId)
