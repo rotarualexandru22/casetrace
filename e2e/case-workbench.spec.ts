@@ -30,7 +30,8 @@ test("an assigned alert becomes a case and goes through RFI, investigation, QA r
   await expect(page.getByRole("heading", { level: 1, name: /^AL-\d+/ })).toBeVisible();
   await expect(page.getByText("From alert")).toBeVisible();
 
-  // The case is worked as a list of tasks; each opens in the middle pane.
+  // The case is worked as a list of tasks; each opens in the middle pane. A task name reads
+  // "Red flags , done": the browser puts a space between the name and its state.
   const task = (name: string | RegExp) =>
     page.getByRole("navigation", { name: "Case tasks" }).getByRole("button", { name });
 
@@ -58,7 +59,7 @@ test("an assigned alert becomes a case and goes through RFI, investigation, QA r
   await page.getByLabel("Assessment").fill("The documents explain the activity.");
   await page.getByRole("button", { name: "Close RFI" }).click();
 
-  const send = page.getByRole("button", { name: "Send to QA" });
+  const send = page.getByRole("button", { name: "Send to QA", exact: true });
 
   // Scope: the alert in the analyst's words and the period under review.
   await task(/^Scope/).click();
@@ -72,9 +73,12 @@ test("an assigned alert becomes a case and goes through RFI, investigation, QA r
 
   // Red flags: choosing one from the catalogue adds it to the list straight away.
   await task(/^Red flags/).click();
-  await page.getByLabel("Add a red flag from the catalogue").selectOption("no_economic_purpose");
-  await expect(task("Red flags, done")).toBeVisible();
-  await expect(page.getByLabel("Add a red flag from the catalogue")).toBeFocused();
+  // A person focuses the picker before choosing; the list growing must not take focus away.
+  const picker = page.getByLabel("Add a red flag from the catalogue");
+  await picker.focus();
+  await picker.selectOption("no_economic_purpose");
+  await expect(task(/^Red flags ?, done$/)).toBeVisible();
+  await expect(picker).toBeFocused();
 
   // Analysis and decision: unsaved text keeps the case from going to QA.
   await task(/^Analysis/).click();
@@ -115,7 +119,7 @@ test("an assigned alert becomes a case and goes through RFI, investigation, QA r
   // The analyst sends it again and QA approves it.
   await page.reload();
   await expect(page.getByText(/^QA returned this case/)).toBeVisible();
-  await task("Decision, done").click();
+  await task(/^Decision ?, done$/).click();
   await send.click();
   await expect(page.getByText("Submitted to QA; the case is now read-only.")).toBeVisible();
   await reviewer.reload();
@@ -127,6 +131,8 @@ test("an assigned alert becomes a case and goes through RFI, investigation, QA r
       .or(reviewer.getByText("Your role reads cases but does not work them.")),
   ).toBeVisible();
   await expect(reviewer.getByText("Closed: escalated ·")).toBeVisible();
+  // The audit trail lives in the evidence pane's History tab.
+  await reviewer.getByRole("tab", { name: "History" }).click();
   await expect(reviewer.getByRole("cell", { name: "Approved by QA and closed" })).toBeVisible();
   await reviewer.context().close();
 });
