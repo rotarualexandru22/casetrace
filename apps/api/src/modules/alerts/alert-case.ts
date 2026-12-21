@@ -9,8 +9,8 @@ import {
   insertCase,
   linkAlerts,
   lockCase,
-  lockCustomer,
   updateCase,
+  type LockedCase,
 } from "../cases/case-repository.js";
 import { WORKABLE_STATUSES } from "../cases/case-workflow.js";
 import { escalateAlerts } from "./alert-escalation.js";
@@ -55,10 +55,21 @@ async function openAlertCase(tx: DbOrTx, alert: OwnedAlert, userId: number): Pro
   return caseId;
 }
 
+const CLOSED_STATUSES: readonly string[] = ["closed_reviewed", "closed_escalated"];
+
+// Locks the customer's open case, so a submission to QA cannot slip between the checks and the
+// join. Call it with the customer locked and before locking the alert, the order other flows use.
+export async function lockOpenCase(tx: DbOrTx, customerId: number) {
+  const open = await findOpenCase(tx, customerId);
+  if (!open) return undefined;
+  const current = await lockCase(tx, open.id);
+  // Closed by QA between the two reads: the customer no longer has an open case.
+  return current && !CLOSED_STATUSES.includes(current.status) ? current : undefined;
+}
+
 // Adds the alert to the analyst's open case; a stronger alert raises the priority, never lowers it.
-async function joinAlertCase(tx: DbOrTx, caseId: number, alert: OwnedAlert, userId: number) {
-  const current = await lockCase(tx, caseId);
-  if (!current) throw HttpError.notFound("Case not found.");
+async function joinAlertCase(tx: DbOrTx, current: LockedCase, alert: OwnedAlert, userId: number) {
+  const caseId = current.id;
   const priority = higherPriority(current.priority, priorityForScore(alert.score));
   const raised = priority !== current.priority;
   const due = raised ? slaDueAt(current.openedAt, priority) : current.slaDueAt;
@@ -73,17 +84,15 @@ async function joinAlertCase(tx: DbOrTx, caseId: number, alert: OwnedAlert, user
   });
 }
 
-// Puts an alert the analyst now owns into a case: their open case for the customer, or a new one
-// named after the alert. Another analyst's case, or one with QA, refuses it so the whole change
-// rolls back and the alert stays where it was. Returns the case id.
+// Puts an alert the analyst now owns into the customer's open case, locked by `lockOpenCase`, or a
+// new one named after the alert. Another analyst's case, or one with QA, refuses it so the whole
+// change rolls back and the alert stays where it was. Returns the case id.
 export async function placeAlertInCase(
   tx: DbOrTx,
   alert: OwnedAlert,
   userId: number,
+  open: LockedCase | undefined,
 ): Promise<number> {
-  // Two alerts of one customer assigned at once must end in one case.
-  await lockCustomer(tx, alert.customerId);
-  const open = await findOpenCase(tx, alert.customerId);
   let caseId: number;
   if (!open) {
     caseId = await openAlertCase(tx, alert, userId);
@@ -100,7 +109,7 @@ export async function placeAlertInCase(
     );
   } else {
     caseId = open.id;
-    await joinAlertCase(tx, caseId, alert, userId);
+    await joinAlertCase(tx, open, alert, userId);
   }
   await linkAlerts(tx, caseId, [alert.id]);
   await escalateAlerts(tx, [alert.id], userId, { caseId });

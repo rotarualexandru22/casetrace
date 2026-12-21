@@ -68,8 +68,8 @@ export async function alertFactory(db: DbOrTx, dedupePrefix: string) {
   };
 }
 
-// Puts alerts "in review" with the signed-in analyst as owner, the state an alert held before
-// Assign began opening cases (M9d); the SAR-from-alerts path still starts from it.
+// Puts alerts "in review" with the signed-in analyst as owner and no case, the state the
+// SAR-from-alerts path starts from.
 export async function claim(db: DbOrTx, who: Agent, ...ids: number[]) {
   const me = await who.get("/api/auth/me");
   expect(me.status).toBe(200);

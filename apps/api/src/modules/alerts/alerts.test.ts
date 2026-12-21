@@ -1,7 +1,15 @@
 import { and, asc, eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { alerts, alertTransactions, auditLog, ruleRuns, rules, users } from "../../db/schema.js";
+import {
+  alerts,
+  alertTransactions,
+  auditLog,
+  cases,
+  ruleRuns,
+  rules,
+  users,
+} from "../../db/schema.js";
 import { ensureRules } from "../../rules-engine/engine.js";
 import { addTransactions, makeCustomer } from "../../test/factory.js";
 import { createTestApp, ROLE_EMAILS, signedInAgent, type TestApp } from "../../test/test-app.js";
@@ -289,6 +297,72 @@ describe("/api/alerts", () => {
       expect(res.status).toBe(200);
       expect(res.body.status).toBe("escalated");
       expect((await analyst.get(`/api/cases/${res.body.caseId}`)).body.originAlertId).toBe(id);
+    });
+
+    it("raises a joined case's priority and due date for a stronger alert, and audits it", async () => {
+      const weak = await newAlert();
+      await t.ctx.db.update(alerts).set({ score: 40 }).where(eq(alerts.id, weak.id));
+      const strong = await newAlert(weak.customerId);
+      const caseId = (await analyst.post(`/api/alerts/${weak.id}/assign`)).body.caseId as number;
+      const before = (await analyst.get(`/api/cases/${caseId}`)).body;
+      expect(before.priority).toBe("low");
+
+      await analyst.post(`/api/alerts/${strong.id}/assign`);
+      const after = (await analyst.get(`/api/cases/${caseId}`)).body;
+      expect(after).toMatchObject({ priority: "high", alertCount: 2 });
+      expect(new Date(after.slaDueAt).getTime()).toBeLessThan(new Date(before.slaDueAt).getTime());
+      const entries = await t.ctx.db
+        .select({ action: auditLog.action })
+        .from(auditLog)
+        .where(and(eq(auditLog.entityType, "case"), eq(auditLog.entityId, String(caseId))))
+        .orderBy(asc(auditLog.id));
+      expect(entries.map((e) => e.action)).toEqual(["case.created", "case.alerts_added"]);
+    });
+
+    it("refuses to add an alert to a case that is with QA, by assign or by open-case", async () => {
+      const first = await newAlert();
+      const second = await newAlert(first.customerId);
+      const third = await newAlert(first.customerId);
+      const caseId = (await analyst.post(`/api/alerts/${first.id}/assign`)).body.caseId as number;
+      await t.ctx.db.update(cases).set({ status: "pending_qa" }).where(eq(cases.id, caseId));
+      const ana = await userId(ROLE_EMAILS.analyst);
+      await t.ctx.db
+        .update(alerts)
+        .set({ status: "in_review", assigneeId: ana })
+        .where(eq(alerts.id, third.id));
+
+      for (const [id, path] of [
+        [second.id, "assign"],
+        [third.id, "open-case"],
+      ] as const) {
+        const refused = await analyst.post(`/api/alerts/${id}/${path}`);
+        expect(refused.status).toBe(409);
+        expect(refused.body.error.code).toBe("case_with_qa");
+      }
+      expect((await analyst.get(`/api/alerts/${second.id}`)).body).toMatchObject({
+        status: "open",
+        assigneeId: null,
+      });
+      expect((await analyst.get(`/api/alerts/${third.id}`)).body.status).toBe("in_review");
+      expect((await analyst.get(`/api/cases/${caseId}`)).body.alertCount).toBe(1);
+      // Leave the shared test database with no case waiting for QA.
+      await t.ctx.db.update(cases).set({ status: "in_progress" }).where(eq(cases.id, caseId));
+    });
+
+    it("refuses open-case when the customer's open case belongs to another analyst", async () => {
+      const first = await newAlert();
+      const second = await newAlert(first.customerId);
+      expect((await other.post(`/api/alerts/${first.id}/assign`)).status).toBe(200);
+      const ana = await userId(ROLE_EMAILS.analyst);
+      await t.ctx.db
+        .update(alerts)
+        .set({ status: "in_review", assigneeId: ana })
+        .where(eq(alerts.id, second.id));
+
+      const refused = await analyst.post(`/api/alerts/${second.id}/open-case`);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("customer_case_owned");
+      expect((await analyst.get(`/api/alerts/${second.id}`)).body.status).toBe("in_review");
     });
 
     it("clears an unassigned alert straight away, and an owned one only by its owner", async () => {

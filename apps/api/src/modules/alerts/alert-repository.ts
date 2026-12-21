@@ -137,6 +137,15 @@ export function lockAlerts(db: DbOrTx, ids: number[]) {
 }
 
 // Locks the alert row until the transaction ends, so two analysts cannot change it at once.
+// The alert's customer, read without a lock so the customer can be locked first.
+export async function findAlertCustomerId(db: DbOrTx, id: number): Promise<number | undefined> {
+  const [row] = await db
+    .select({ customerId: alerts.customerId })
+    .from(alerts)
+    .where(eq(alerts.id, id));
+  return row?.customerId;
+}
+
 export async function lockAlert(db: DbOrTx, id: number) {
   const [row] = await db
     .select({
