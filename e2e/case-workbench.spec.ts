@@ -65,8 +65,8 @@ test("an assigned alert becomes a case and goes through RFI, investigation, QA r
   await page
     .getByLabel("The alert in your own words")
     .fill("Payments that do not fit the customer.");
-  await page.getByLabel("Review from").fill("01/11/2025");
-  await page.getByLabel("Review to").fill("31/10/2026");
+  await page.getByRole("combobox", { name: "Review from" }).fill("01/11/2025");
+  await page.getByRole("combobox", { name: "Review to" }).fill("31/10/2026");
   await page.getByRole("button", { name: "Save scope" }).click();
   await expect(page.getByText("Top senders").first()).toBeVisible();
 
