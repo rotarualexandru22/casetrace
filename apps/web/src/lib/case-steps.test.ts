@@ -68,8 +68,25 @@ describe("case path", () => {
     expect(steps[2]?.summary).toBe("1 confirmed, 0 dismissed");
   });
 
-  it("marks everything done once the case is with QA", () => {
+  it("marks every required step done once the case is with QA", () => {
     const steps = caseSteps(item({ status: "pending_qa" }), undefined);
+    expect(states(steps)).toEqual(["done", "done", "done", "optional", "done", "done", "done"]);
     expect(steps.at(-1)).toMatchObject({ key: "qa", state: "done", summary: "With QA" });
+  });
+
+  it("settles Red flags without any flag once the analysis is written", () => {
+    const steps = caseSteps(
+      item(),
+      inv({
+        sarSummary: "Cash in, wires out.",
+        periodFrom: "2026-09-01",
+        periodTo: "2026-09-30",
+        analysis: "Salary and rent only.",
+        outcome: "close_after_review",
+        rationale: "Activity matches the profile.",
+      }),
+    );
+    expect(steps[2]).toMatchObject({ key: "red_flags", state: "done", summary: "None kept" });
+    expect(steps.find((step) => step.state === "current")?.key).toBe("qa");
   });
 });

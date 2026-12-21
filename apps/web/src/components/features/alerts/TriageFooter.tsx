@@ -111,7 +111,7 @@ export function TriageFooter({
       );
     }
     if (closing) return closeForm;
-    // An alert taken before Assign opened cases: it can still become a case, or go the older ways.
+    // An alert its owner holds outside any case: open it as one, or take another path.
     return (
       <>
         <Button

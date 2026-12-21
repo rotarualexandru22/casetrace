@@ -52,13 +52,17 @@ export function caseSteps(item: CaseDetail, investigation: Investigation | undef
   const atQa = ["pending_qa", "closed_reviewed", "closed_escalated"].includes(item.status);
   const inv = investigation;
   const flags = inv ? decided(inv) : [];
+  const analysed = Boolean(inv?.analysis.trim());
+  const concluded = Boolean(inv?.outcome && inv.rationale.trim());
+  // A case sent to QA has finished every required step, whatever the saved investigation shows.
   const done: Record<CaseStepKey, boolean> = {
-    start: started,
-    scope: Boolean(inv?.sarSummary && inv.periodFrom),
-    red_flags: flags.length > 0,
+    start: started || atQa,
+    scope: Boolean(inv?.sarSummary && inv.periodFrom) || atQa,
+    // A case may have no red flags at all: moving on to the analysis settles the step.
+    red_flags: flags.length > 0 || analysed || concluded || atQa,
     rfi: item.rfis.length > 0,
-    analysis: Boolean(inv?.analysis.trim()),
-    decision: Boolean(inv?.outcome && inv.rationale.trim()),
+    analysis: analysed || atQa,
+    decision: concluded || atQa,
     qa: atQa,
   };
   const summaries: Partial<Record<CaseStepKey, string>> = {
@@ -69,9 +73,9 @@ export function caseSteps(item: CaseDetail, investigation: Investigation | undef
         : undefined,
     red_flags: flags.length
       ? `${flags.filter((f) => f.decision === "confirmed").length} ${DECISION_LABELS.confirmed.toLowerCase()}, ${flags.filter((f) => f.decision === "dismissed").length} ${DECISION_LABELS.dismissed.toLowerCase()}`
-      : undefined,
+      : "None kept",
     rfi: item.rfis.length ? `${item.rfis.length} sent` : "Not needed so far",
-    analysis: inv?.analysis.trim() ? `${inv.analysis.trim().slice(0, 80)}…` : undefined,
+    analysis: analysed && inv ? `${inv.analysis.trim().slice(0, 80)}…` : undefined,
     decision: inv?.outcome ? OUTCOME_LABELS[inv.outcome] : undefined,
     qa: atQa ? "With QA" : undefined,
   };
