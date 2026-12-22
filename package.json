@@ -35,6 +35,7 @@
     "db:migrate": "npm run db:migrate -w @casetrace/api",
     "db:seed": "npm run db:seed -w @casetrace/api",
     "db:reset": "npm run db:reset -w @casetrace/api",
+    "db:demo-reset": "npm run db:demo-reset -w @casetrace/api",
     "db:referrals": "npm run db:referrals -w @casetrace/api",
     "db:links": "npm run db:links -w @casetrace/api",
     "rules:run": "npm run rules:run -w @casetrace/api"

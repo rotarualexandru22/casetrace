@@ -92,6 +92,7 @@ Run from the project root.
 | `npm run db:migrate` | Apply pending migrations |
 | `npm run db:seed` | Replace all data with the synthetic dataset (local databases only) |
 | `npm run db:reset` | Drop everything, migrate and seed in one step (local databases only) |
+| `npm run db:demo-reset` | Put a migrated database back to the demo's starting state: synthetic data, linked customers, demo users, default rules, demo referrals and fresh alerts, with cases, SARs and visitors' audit entries cleared; the new audit trail starts with a `demo.reset` entry (local databases only, unless run by the Reset demo database workflow) |
 | `npm run db:referrals` | Add the missing demo referrals to the SAR queue; changes no existing data |
 | `npm run db:links` | Add missing customer addresses, directors and owners; refuses unless the stored customers are the generated ones, and changes no existing data; customers that already have a director or owner keep theirs |
 | `npm run rules:run` | Run every enabled rule over the 12 months up to the latest transaction |
@@ -251,7 +252,7 @@ Vercel environment: `API_ORIGIN` (the Render URL) and `PROXY_SHARED_SECRET`, set
 
 Pipeline on every merge to `main`: CI (format, lint, type-check, tests, build, fresh-database seed, end-to-end test), then **Deploy**: apply migrations to Neon over the direct connection, then trigger the Render deploy for that exact commit. Auto-deploy on Render is off, so new code never runs against an old schema.
 
-The **Seed demo database** workflow is manual and asks for a typed confirmation; it loads the synthetic dataset and demo users into Neon.
+The **Reset demo database** workflow is manual and asks for a typed confirmation (`reset demo`). It runs `db:demo-reset` against Neon, so the live demo starts over with fresh alerts and default rules, and everything visitors did is removed; the audit trail starts again with a `demo.reset` entry. Use it after visitors have changed the demo. Start it when no deploy is running (it shares the deploy queue), and if it fails, run it again: every step is safe to repeat.
 
 The **Load demo referrals** and **Load link data** workflows are manual and only add missing rows, so the live cases stay as they are. Load link data writes nothing unless the stored customers are the generated ones, and needs the linked-entities migration applied first (the Deploy workflow applies it).
 
