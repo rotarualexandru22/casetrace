@@ -12,10 +12,10 @@ import { defaultWindow } from "../../rules-engine/default-window.js";
 import { ensureRules, runRules } from "../../rules-engine/engine.js";
 
 // CLI entry point: npm run db:demo-reset. Puts the demo back to its starting state: synthetic data,
-// linked customers, demo users, default rules, demo referrals, fresh alerts and an empty audit trail.
+// linked customers, demo users, default rules, demo referrals, fresh alerts and a new audit trail.
 const url = getDatabaseUrl();
 // Only the manual "Reset demo database" workflow sets this, to reset the hosted demo.
-if (process.env.ALLOW_REMOTE_SEED !== "true") assertLocalDatabase(url, "reset the demo");
+if (process.env.ALLOW_REMOTE_DEMO_RESET !== "true") assertLocalDatabase(url, "reset the demo");
 const password = getDemoPassword();
 
 const { db, pool } = createDb(url);

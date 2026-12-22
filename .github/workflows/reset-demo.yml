@@ -40,4 +40,4 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.NEON_DIRECT_DATABASE_URL }}
           DEMO_USER_PASSWORD: ${{ secrets.DEMO_USER_PASSWORD }}
-          ALLOW_REMOTE_SEED: "true"
+          ALLOW_REMOTE_DEMO_RESET: "true"
