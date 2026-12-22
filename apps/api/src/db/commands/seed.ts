@@ -10,8 +10,7 @@ import { ensureRules } from "../../rules-engine/engine.js";
 import { getDemoPassword, seedUsers } from "../seed/seed-users.js";
 
 const url = getDatabaseUrl();
-// Only the manual "Seed demo database" workflow sets this, to load the hosted demo once.
-if (process.env.ALLOW_REMOTE_SEED !== "true") assertLocalDatabase(url, "seed");
+assertLocalDatabase(url, "seed");
 const password = getDemoPassword();
 
 const { db, pool } = createDb(url);
