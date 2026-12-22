@@ -5,11 +5,14 @@ import { defineConfig, devices } from "@playwright/test";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
-// Local runs sign in with the demo password from the root .env; CI provides it directly.
+// Local runs sign in with the passwords from the root .env; CI provides them directly.
 const rootEnv = `${root}/.env`;
-if (!process.env.DEMO_USER_PASSWORD && existsSync(rootEnv)) {
-  const password = parseEnv(readFileSync(rootEnv, "utf8")).DEMO_USER_PASSWORD;
-  if (password) process.env.DEMO_USER_PASSWORD = password;
+if (existsSync(rootEnv)) {
+  const fromFile = parseEnv(readFileSync(rootEnv, "utf8"));
+  for (const name of ["DEMO_USER_PASSWORD", "ADMIN_USER_PASSWORD"]) {
+    const password = fromFile[name];
+    if (!process.env[name] && password) process.env[name] = password;
+  }
 }
 
 const reuseExistingServer = !process.env.CI;

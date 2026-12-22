@@ -60,7 +60,7 @@ jobs:
       # Random secrets per run keep credentials out of the workflow file.
       - name: Generate throwaway secrets
         run: |
-          for name in DEMO_USER_PASSWORD JWT_ACCESS_SECRET; do
+          for name in DEMO_USER_PASSWORD ADMIN_USER_PASSWORD JWT_ACCESS_SECRET; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"

@@ -14,6 +14,7 @@ declare module "vitest" {
   export interface ProvidedContext {
     testDatabaseUrl: string;
     demoPassword: string;
+    adminPassword: string;
     fixtureIds: { historyId: number; quietId: number };
   }
 }
@@ -37,14 +38,16 @@ export default async function setup(project: TestProject) {
   await admin.query(`CREATE DATABASE ${quotedName}`);
 
   const { db, pool } = createDb(testUrl.toString());
-  const password = randomBytes(18).toString("base64url");
+  const demoPassword = randomBytes(18).toString("base64url");
+  const adminPassword = randomBytes(18).toString("base64url");
   await runMigrations(db);
-  await seedUsers(db, password);
+  await seedUsers(db, { demo: demoPassword, admin: adminPassword });
   const fixtureIds = await insertFixtures(db);
   await pool.end();
 
   project.provide("testDatabaseUrl", testUrl.toString());
-  project.provide("demoPassword", password);
+  project.provide("demoPassword", demoPassword);
+  project.provide("adminPassword", adminPassword);
   project.provide("fixtureIds", fixtureIds);
 
   return async () => {

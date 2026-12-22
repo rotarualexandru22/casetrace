@@ -39,7 +39,7 @@ describe("clearDemoHistory", () => {
 
   beforeAll(async () => {
     const db = handle!.db;
-    await seedUsers(db, "demo-password-for-tests");
+    await seedUsers(db, { demo: "demo-password-for-tests", admin: "admin-password-for-tests" });
     await ensureRules(db);
     const [user] = await db.select({ id: users.id }).from(users).limit(1);
     await db.insert(refreshTokens).values({

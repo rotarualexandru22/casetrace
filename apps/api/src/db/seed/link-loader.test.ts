@@ -35,7 +35,7 @@ describe("loadLinkData", () => {
     close = () => created.pool.end();
     await runMigrations(db);
     await seedDatabase(db, dataset);
-    await seedUsers(db, "link-loader-test-password");
+    await seedUsers(db, { demo: "link-loader-test-password", admin: "link-loader-test-admin" });
   });
 
   afterAll(async () => {
