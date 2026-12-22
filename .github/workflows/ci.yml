@@ -48,7 +48,14 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      # API tests run with coverage; web pages are covered by the end-to-end tests below.
+      - run: npm run test:coverage
+      - name: Keep the API coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-coverage
+          path: apps/api/coverage
+          retention-days: 14
       - run: npm run build
       # Random secrets per run keep credentials out of the workflow file.
       - name: Generate throwaway secrets

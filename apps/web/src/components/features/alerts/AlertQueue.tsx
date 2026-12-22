@@ -13,9 +13,11 @@ import { Notice } from "@/components/ui/Notice";
 import { Pagination } from "@/components/ui/Pagination";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/ToastProvider";
+import { WaitDialog } from "@/components/ui/WaitDialog";
 import { useMediaQuery } from "@/hooks/use-client-value";
 import { useSlow } from "@/hooks/use-slow";
 import { api } from "@/lib/api";
+import { alertReference } from "@/lib/format";
 import {
   apiAlertQuery,
   isReversedRange,
@@ -29,8 +31,6 @@ import { AlertDrawer, DRAWER_TITLE_ID } from "./AlertDrawer";
 import { AlertStatusMark } from "./AlertStatusMark";
 import { AlertTable } from "./AlertTable";
 import { clearedFilters, hasFilters, QueueFilters } from "./QueueFilters";
-import { useSingleKeyShortcuts } from "./shortcut-preference";
-import { ShortcutHelp } from "./ShortcutHelp";
 import { useTriage } from "./use-triage";
 
 // At this width the evidence sits beside the queue; below it, over the queue.
@@ -47,8 +47,6 @@ export function AlertQueue({ user }: { user: SessionUser }) {
   const docked = useMediaQuery(DOCKED);
   const notify = useToast();
   const triage = useTriage();
-  const [singleKeys, setSingleKeys] = useSingleKeyShortcuts();
-  const [helpOpen, setHelpOpen] = useState(false);
   const [focused, setFocused] = useState<number>();
   const [closingId, setClosingId] = useState<number>();
   const heading = useRef<HTMLDivElement>(null);
@@ -120,38 +118,32 @@ export function AlertQueue({ user }: { user: SessionUser }) {
     triage.assign.mutate(row.id);
   }
 
-  function startClosing(row: AlertSummary) {
-    if (!canTriage(user.role)) return notify("Only analysts can triage alerts.", "error");
-    if (row.status !== "in_review" || row.assigneeId !== user.id) {
-      return notify("Assign the alert to yourself first.", "error");
-    }
-    open(row.id);
-    setClosingId(row.id);
-  }
-
+  // Arrow keys move between rows and Enter opens the evidence.
   function onRowKey(event: KeyboardEvent<HTMLTableRowElement>, row: AlertSummary) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     // A button inside the row handles its own Enter.
     if (event.target !== event.currentTarget) return;
-    const letter = singleKeys ? event.key : "";
     const index = rows.findIndex((item) => item.id === row.id);
-    const step = event.key === "ArrowDown" || letter === "j" ? 1 : 0;
-    const back = event.key === "ArrowUp" || letter === "k" ? 1 : 0;
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
 
-    if (step || back) {
-      const next = rows[index + step - back];
+    if (step) {
+      const next = rows[index + step];
       if (next) {
         focusRow(next.id);
         // With the evidence docked, it follows the cursor.
         if (openId && docked) open(next.id);
       }
     } else if (event.key === "Enter") open(row.id);
-    else if (letter === "a") assign(row);
-    else if (letter === "x") startClosing(row);
-    else if (letter === "?") setHelpOpen(true);
     else return;
     event.preventDefault();
   }
+
+  // The alert being opened as a case, while the simulated case system answers.
+  const opening = triage.assign.isPending
+    ? triage.assign.variables
+    : triage.openCase.isPending
+      ? triage.openCase.variables
+      : undefined;
 
   const drawer = openId !== undefined && (
     <AlertDrawer
@@ -212,16 +204,11 @@ export function AlertQueue({ user }: { user: SessionUser }) {
                 ? `${total} alert${total === 1 ? "" : "s"}${hasFilters(state) ? " matching" : " unreviewed"}`
                 : "Loading alerts"
             }
-            actions={
-              <div className="flex items-center gap-3">
-                {alerts.isFetching && !alerts.isPending && <Spinner label="Updating" />}
-                <Button onClick={() => setHelpOpen(true)}>Keyboard shortcuts</Button>
-              </div>
-            }
+            actions={alerts.isFetching && !alerts.isPending && <Spinner label="Updating" />}
           />
         </div>
         <QueueFilters state={state} rules={rules.data?.data ?? []} onChange={update} />
-        <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-rule-hair bg-paper px-4 py-1 text-xs text-ink-secondary">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 border-b border-rule-hair bg-paper px-6 py-1.5 text-xs text-ink-secondary">
           {ALERT_STATUSES.map((status) => (
             <AlertStatusMark key={status} status={status} showLabel />
           ))}
@@ -251,10 +238,11 @@ export function AlertQueue({ user }: { user: SessionUser }) {
                 loading={alerts.isPending}
                 user={user}
                 sort={state.sort}
+                order={state.order}
                 openId={openId}
                 activeId={activeId}
                 assigningId={triage.assign.isPending ? triage.assign.variables : undefined}
-                onSort={(sort) => update({ sort })}
+                onSort={(sort, order) => update({ sort, order })}
                 onOpen={open}
                 onActivate={setFocused}
                 onAssign={(id) => assign(rows.find((row) => row.id === id))}
@@ -264,39 +252,42 @@ export function AlertQueue({ user }: { user: SessionUser }) {
           )}
           {!reversed && alerts.data && rows.length === 0 && emptyView()}
         </div>
-        <Pagination
-          page={state.page}
-          pageSize={state.pageSize}
-          total={total}
-          pageSizes={PAGE_SIZES}
-          onPage={(page) => update({ page, alert: undefined })}
-          onPageSize={(size) => update({ pageSize: size as QueueState["pageSize"] })}
-        />
+        {/* Paging means nothing for an empty list, so it appears only once there are alerts. */}
+        {!(alerts.data && total === 0) && (
+          <Pagination
+            page={state.page}
+            pageSize={state.pageSize}
+            total={total}
+            pageSizes={PAGE_SIZES}
+            onPage={(page) => update({ page, alert: undefined })}
+            onPageSize={(size) => update({ pageSize: size as QueueState["pageSize"] })}
+          />
+        )}
       </div>
 
       {drawer && docked && (
         <aside
           aria-labelledby={DRAWER_TITLE_ID}
-          className="w-[35rem] shrink-0 border-l-2 border-accent"
+          className="w-[35rem] shrink-0 border-l border-rule-hair"
         >
           {drawer}
         </aside>
       )}
+      {opening !== undefined && (
+        <WaitDialog
+          title={`Opening ${alertReference(opening)} as a case`}
+          message="Creating the case and moving the alert into it. This takes a few seconds."
+        />
+      )}
+      {/* Below the top bar, so the role and sign-out stay in view. */}
       {drawer && !docked && (
         <Modal
           labelledBy={DRAWER_TITLE_ID}
           onClose={dismiss}
-          className="m-0 ml-auto h-dvh max-h-dvh w-[35rem] max-w-full"
+          className="mt-11 mr-0 mb-0 ml-auto h-[calc(100dvh-2.75rem)] max-h-[calc(100dvh-2.75rem)] w-[35rem] max-w-full"
         >
           {drawer}
         </Modal>
-      )}
-      {helpOpen && (
-        <ShortcutHelp
-          singleKeys={singleKeys}
-          onSingleKeysChange={setSingleKeys}
-          onClose={() => setHelpOpen(false)}
-        />
       )}
     </div>
   );

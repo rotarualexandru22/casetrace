@@ -16,6 +16,10 @@ export const accountStatusSchema = z.enum(ACCOUNT_STATUSES);
 
 export const customerListQuerySchema = paginationQuerySchema.extend({
   search: z.string().trim().min(1).max(100).optional(),
+  // "prefix" matches names, or a word in them, that start with the search; the default finds it anywhere.
+  match: z.enum(["contains", "prefix"]).optional(),
+  // Only customers that have at least one alert.
+  withAlerts: z.enum(["true"]).optional(),
   country: countryCodeSchema.optional(),
   type: customerTypeSchema.optional(),
   riskRating: riskRatingSchema.optional(),

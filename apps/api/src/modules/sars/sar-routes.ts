@@ -1,8 +1,11 @@
 import { Router } from "express";
 import { authenticate } from "../../middleware/authenticate.js";
+import { accountRateLimiter } from "../../middleware/rate-limit.js";
 import { requireRole } from "../../middleware/require-role.js";
 import type { AppContext } from "../../types/app-context.js";
 import { createSarController } from "./sar-controller.js";
+
+export const SAR_TAKES_PER_MINUTE = 6;
 
 // /api/sars: every signed-in role reads; analysts write and work SARs, admins record and assign them.
 export function createSarRouter(ctx: AppContext): Router {
@@ -14,7 +17,13 @@ export function createSarRouter(ctx: AppContext): Router {
 
   router.get("/", controller.list);
   router.post("/", writer, controller.create);
-  router.post("/take-next", analyst, controller.takeNext);
+  // Each take may write new demo referrals, so a held-down button is turned away politely.
+  const takeLimit = accountRateLimiter(
+    SAR_TAKES_PER_MINUTE,
+    "You are taking SARs faster than anyone can read them. Wait a minute, then take the next one.",
+    ctx.config.proxySharedSecret,
+  );
+  router.post("/take-next", analyst, takeLimit, controller.takeNext);
   router.get("/:sarId", controller.detail);
   router.get("/:sarId/links", controller.links);
   router.put("/:sarId", writer, controller.save);

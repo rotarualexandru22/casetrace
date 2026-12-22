@@ -10,6 +10,7 @@ export function createDashboardRouter(ctx: AppContext): Router {
   router.use(authenticate(ctx));
 
   router.get("/", controller.summary);
+  router.get("/pulse", controller.pulse);
 
   return router;
 }

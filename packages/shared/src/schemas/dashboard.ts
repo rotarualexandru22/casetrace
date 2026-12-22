@@ -59,3 +59,60 @@ export type RuleAlertFigures = z.infer<typeof ruleAlertFiguresSchema>;
 export type CaseAgeRow = z.infer<typeof caseAgeRowSchema>;
 export type SlaRow = z.infer<typeof slaRowSchema>;
 export type Dashboard = z.infer<typeof dashboardSchema>;
+
+// Workflow events shown in the dashboard's activity feed; sign-ins and rule tuning stay out.
+export const ACTIVITY_ACTIONS = [
+  "alert.assigned",
+  "alert.closed_false_positive",
+  "alert.escalated",
+  "sar.created",
+  "sar.referral_loaded",
+  "sar.submitted",
+  "sar.assigned",
+  "sar.taken",
+  "sar.opened",
+  "sar.discarded",
+  "case.created",
+  "case.started",
+  "case.rfi_sent",
+  "case.rfi_closed",
+  "case.submitted_to_qa",
+  "case.approved",
+  "case.returned",
+] as const;
+
+// Where the work stands right now: how many records wait at each station of the line.
+export const workStationsSchema = z.object({
+  alertsUnreviewed: count,
+  alertsInReview: count,
+  sarsQueued: count,
+  sarsAssigned: count,
+  casesInvestigating: count,
+  casesOverdue: count,
+  casesAwaitingRfi: count,
+  casesAwaitingQa: count,
+  casesClosed: count,
+});
+
+export const activityEventSchema = z.object({
+  id: z.number().int().positive(),
+  at: isoDateTimeSchema,
+  actor: z.string().nullable(),
+  action: z.enum(ACTIVITY_ACTIONS),
+  entityType: z.string(),
+  entityId: z.string().nullable(),
+  // For a case: the alert it was opened from, which names it.
+  caseOriginAlertId: z.number().int().nullable(),
+});
+
+export const dashboardPulseSchema = z.object({
+  asOf: isoDateTimeSchema,
+  stations: workStationsSchema,
+  // Alerts by the month their flagged activity ended, oldest first, months without alerts included.
+  flaggedByMonth: z.array(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), alerts: count })),
+  activity: z.array(activityEventSchema),
+});
+
+export type WorkStations = z.infer<typeof workStationsSchema>;
+export type ActivityEvent = z.infer<typeof activityEventSchema>;
+export type DashboardPulse = z.infer<typeof dashboardPulseSchema>;

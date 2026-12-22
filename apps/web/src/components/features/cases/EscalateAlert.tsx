@@ -61,7 +61,10 @@ export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: Sessi
         if (!joinable) throw new Error("This case can no longer take alerts.");
         const detail = await caseApi.addAlerts(joinable.id, alertIds);
         client.setQueryData(["case", detail.id], detail);
-        return { path: `/cases/${detail.id}`, message: `${caseReference(detail.id)} updated.` };
+        return {
+          path: `/cases/${detail.id}`,
+          message: `${caseReference(detail.id, detail.originAlertId)} updated.`,
+        };
       }
       const sar = await sarApi.create({ customerId: alert.customer.id, alertIds });
       client.setQueryData(["sar", sar.id], sar);
@@ -89,7 +92,9 @@ export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: Sessi
     },
   });
 
-  const caseLabel = joinable ? `Add to ${caseReference(joinable.id)}` : "Add to case";
+  const caseLabel = joinable
+    ? `Add to ${caseReference(joinable.id, joinable.originAlertId)}`
+    : "Add to case";
   if (!choosing) {
     return (
       <>
@@ -107,8 +112,8 @@ export function EscalateAlert({ alert, user }: { alert: AlertDetail; user: Sessi
         </Button>
         {existing && !joinable && (
           <p className="w-full text-ink-secondary">
-            This customer has an open case, {caseReference(existing.id)}; a new SAR goes to its
-            owner.
+            This customer has an open case, {caseReference(existing.id, existing.originAlertId)}; a
+            new SAR goes to its owner.
           </p>
         )}
       </>

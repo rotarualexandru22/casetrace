@@ -265,6 +265,8 @@ export const reviewQueueQuerySchema = paginationQuerySchema;
 
 export const reviewQueueItemSchema = z.object({
   caseId: z.number().int(),
+  // The alert that case was opened from, which names it; null for a case opened from a SAR.
+  originAlertId: z.number().int().nullable(),
   customerName: z.string(),
   priority: casePrioritySchema,
   status: caseStatusSchema,

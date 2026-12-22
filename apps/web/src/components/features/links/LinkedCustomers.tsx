@@ -39,32 +39,38 @@ export function LinkedCustomers({
       {linked.length > 0 && (
         <ul className="flex flex-col">
           {linked.map((customer) => (
-            <li key={customer.id} className="flex flex-col gap-1 border-b border-rule-hair py-2">
-              <p>
-                <span className="font-mono text-xs font-medium">
-                  {customerReference(customer.id)}
-                </span>{" "}
-                <span className="font-semibold">{customer.name}</span>
-              </p>
-              <p className="text-ink-secondary">
-                {capitalize(customer.type)} · {countryName(customer.country)} ·{" "}
-                {capitalize(customer.riskRating)} risk ·{customer.openAlerts} open{" "}
-                {customer.openAlerts === 1 ? "alert" : "alerts"}
-              </p>
+            <li
+              key={customer.id}
+              className="flex flex-col gap-2 border-b border-rule-hair py-3 last:border-b-0"
+            >
+              <div className="flex flex-col gap-0.5">
+                <p className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-bold">{customer.name}</span>
+                  <span className="font-mono text-xs text-ink-secondary">
+                    {customerReference(customer.id)}
+                  </span>
+                </p>
+                <p className="text-xs text-ink-secondary">
+                  {capitalize(customer.type)} · {countryName(customer.country)} ·{" "}
+                  {capitalize(customer.riskRating)} risk · {customer.openAlerts} open{" "}
+                  {customer.openAlerts === 1 ? "alert" : "alerts"}
+                </p>
+              </div>
               {customer.case && (
                 <p>
                   <Link href={`/cases/${customer.case.id}`} className="underline">
-                    {caseReference(customer.case.id)}
+                    {caseReference(customer.case.id, customer.case.originAlertId)}
                   </Link>{" "}
                   <span className="text-ink-secondary">
                     {CASE_STATUS_LABELS[customer.case.status]}
                   </span>
                 </p>
               )}
-              <dl className="flex flex-col gap-1">
+              {/* Each reason hangs off a short accent line, like a branch from the subject. */}
+              <dl className="flex flex-col gap-2">
                 {customer.reasons.map((reason, index) => (
-                  <div key={index}>
-                    <dt className="text-xs font-semibold">{REASON_TITLES[reason.kind]}</dt>
+                  <div key={index} className="border-l-2 border-accent/50 pl-2.5">
+                    <dt className="text-xs font-bold">{REASON_TITLES[reason.kind]}</dt>
                     <dd>{reasonText(reason)}</dd>
                   </div>
                 ))}
@@ -74,8 +80,8 @@ export function LinkedCustomers({
         </ul>
       )}
       {query.data && (
-        <p className="text-xs text-ink-secondary">
-          A link is a lead, not proof: families, accountants&apos; offices and small landlords also
+        <p className="rounded-md border border-ochre/30 bg-ochre-wash/60 px-2.5 py-1.5 text-xs text-ink">
+          A link is a lead, not proof: families, accountant&apos;s offices and small landlords also
           connect unrelated customers.
         </p>
       )}

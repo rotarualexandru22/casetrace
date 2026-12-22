@@ -7,7 +7,7 @@ import {
 } from "@casetrace/shared";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { Textarea } from "@/components/ui/Textarea";
 import { investigationApi } from "@/lib/investigation-api";
 import { fieldErrors } from "./field-errors";
@@ -22,9 +22,12 @@ export function ScopeStep({
   item,
   save,
   onDirty,
+  fromAlert = false,
 }: {
   caseId: number;
   item: Investigation;
+  // A case opened from an alert has no SAR, so the summary is about the alert.
+  fromAlert?: boolean;
   save: SaveInvestigation;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -58,7 +61,7 @@ export function ScopeStep({
         {form.stale && <StaleStep onReload={form.reload} onKeep={form.keep} />}
         <Textarea
           id="scope-summary"
-          label="The SAR in your own words"
+          label={fromAlert ? "The alert in your own words" : "The SAR in your own words"}
           rows={4}
           maxLength={CASE_TEXT_MAX_LENGTH}
           value={form.values.sarSummary}
@@ -66,22 +69,20 @@ export function ScopeStep({
           error={errors.sarSummary}
         />
         <div className="flex flex-wrap gap-2">
-          <Input
+          <DatePicker
             id="scope-from"
-            type="date"
             label="Review from"
             fieldClassName="max-w-44"
             value={form.values.periodFrom}
-            onChange={(e) => form.set({ periodFrom: e.target.value })}
+            onChange={(periodFrom) => form.set({ periodFrom })}
             error={errors.periodFrom}
           />
-          <Input
+          <DatePicker
             id="scope-to"
-            type="date"
             label="Review to"
             fieldClassName="max-w-44"
             value={form.values.periodTo}
-            onChange={(e) => form.set({ periodTo: e.target.value })}
+            onChange={(periodTo) => form.set({ periodTo })}
             error={errors.periodTo}
           />
         </div>

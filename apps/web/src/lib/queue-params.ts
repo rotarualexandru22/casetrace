@@ -2,6 +2,7 @@ import {
   ALERT_ASSIGNEE_FILTERS,
   ALERT_SORTS,
   ALERT_STATUSES,
+  SORT_ORDERS,
   type AlertStatus,
 } from "@casetrace/shared";
 
@@ -16,6 +17,7 @@ export interface QueueState {
   to: string | undefined;
   assignee: (typeof ALERT_ASSIGNEE_FILTERS)[number] | undefined;
   sort: (typeof ALERT_SORTS)[number];
+  order: (typeof SORT_ORDERS)[number];
   page: number;
   pageSize: (typeof PAGE_SIZES)[number];
   alert: number | undefined;
@@ -29,6 +31,7 @@ export const DEFAULT_QUEUE: QueueState = {
   to: undefined,
   assignee: undefined,
   sort: "score",
+  order: "desc",
   page: 1,
   pageSize: 25,
   alert: undefined,
@@ -63,6 +66,7 @@ export function readQueueState(params: URLSearchParams): QueueState {
     to: day(params.get("to")),
     assignee: oneOf(params.get("assignee"), ALERT_ASSIGNEE_FILTERS),
     sort: oneOf(params.get("sort"), ALERT_SORTS) ?? "score",
+    order: oneOf(params.get("order"), SORT_ORDERS) ?? "desc",
     page: integer(params.get("page"), 1, 10_000) ?? 1,
     pageSize: oneOf(Number(params.get("pageSize")), PAGE_SIZES) ?? 25,
     alert: integer(params.get("alert"), 1, Number.MAX_SAFE_INTEGER),
@@ -84,6 +88,7 @@ export function queueSearch(state: QueueState): string {
 export function apiAlertQuery(state: QueueState): string {
   const params = new URLSearchParams({
     sort: state.sort,
+    order: state.order,
     page: String(state.page),
     pageSize: String(state.pageSize),
   });
@@ -101,4 +106,14 @@ export function apiAlertQuery(state: QueueState): string {
 
 export function isReversedRange(state: QueueState): boolean {
   return Boolean(state.from && state.to && state.from > state.to);
+}
+
+// Changing the owner filter: your own alerts are never unreviewed (taking one starts its review),
+// so "Me" widens the default "Unreviewed" state to all states instead of always showing nothing.
+export function ownerPatch(
+  state: QueueState,
+  assignee: QueueState["assignee"],
+): Partial<QueueState> {
+  const widen = assignee === "me" && state.status === DEFAULT_QUEUE.status;
+  return { assignee, ...(widen && { status: "all" as const }) };
 }

@@ -1,5 +1,9 @@
+import { eq } from "drizzle-orm";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { customers } from "../../db/schema.js";
+import { alertFactory } from "../../test/alert-flow.js";
+import { makeCustomer } from "../../test/factory.js";
 import { FIXTURE } from "../../test/fixtures.js";
 import { createTestApp, ROLE_EMAILS, signedInAgent, type TestApp } from "../../test/test-app.js";
 
@@ -48,11 +52,38 @@ describe("/api/customers", () => {
     expect(wildcardOnly.body.total).toBe(1);
   });
 
+  it("suggests customers whose name or a word in it starts with the text, whole-name matches first", async () => {
+    // A made-up word unique to this run, so other test data never matches it.
+    const term = `Qv${Math.random().toString(36).slice(2, 8)}`;
+    const rename = async (customerId: number, name: string) =>
+      t.ctx.db.update(customers).set({ name }).where(eq(customers.id, customerId));
+    const makeAlerts = await alertFactory(t.ctx.db, "CUSTOMER_SUGGEST");
+    const { customerId: withAlert } = await makeAlerts(70);
+    const { customerId: wordStart } = await makeCustomer(t.ctx.db);
+    const { customerId: inside } = await makeCustomer(t.ctx.db);
+    await rename(withAlert, `${term}a Fixture`);
+    await rename(wordStart, `Fixture ${term}b`);
+    await rename(inside, `Fixture X${term}c`);
+
+    const ids = async (query: string): Promise<number[]> => {
+      const res = await agent.get(`/api/customers?search=${term}&${query}`);
+      return (res.body as { data: { id: number }[] }).data.map((row) => row.id);
+    };
+    expect(await ids("match=prefix")).toEqual([withAlert, wordStart]);
+    expect(await ids("match=prefix&withAlerts=true")).toEqual([withAlert]);
+    const byId = (a: number, b: number) => a - b;
+    expect((await ids("")).sort(byId)).toEqual([withAlert, wordStart, inside].sort(byId));
+  });
+
   it("rejects invalid query values", async () => {
-    const res = await agent.get("/api/customers?pageSize=500&country=germany");
+    const res = await agent.get(
+      "/api/customers?pageSize=500&country=germany&match=fuzzy&withAlerts=yes",
+    );
     expect(res.status).toBe(400);
     expect(res.body.error.details).toHaveProperty("pageSize");
     expect(res.body.error.details).toHaveProperty("country");
+    expect(res.body.error.details).toHaveProperty("match");
+    expect(res.body.error.details).toHaveProperty("withAlerts");
   });
 
   it("returns one customer with accounts", async () => {

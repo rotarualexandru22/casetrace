@@ -39,7 +39,7 @@ describe("/api/cases/:id/investigation", () => {
   // A case on three cash deposits of 9,700 euros, optionally already under investigation.
   async function newCase(start = true) {
     const { ids, customerId } = await makeAlerts(60, 60, 60);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const caseId = (await openCase(analyst, customerId, ids)).id;
     if (start) await analyst.post(`/api/cases/${caseId}/start`);
     const url = `/api/cases/${caseId}/investigation`;
@@ -86,7 +86,8 @@ describe("/api/cases/:id/investigation", () => {
     });
     expect(flag(item, "cash_below_threshold")).toMatchObject({
       origin: "suggested",
-      decision: null,
+      // A suggested flag counts as confirmed until the analyst removes it.
+      decision: "confirmed",
     });
     expect(flag(item, "cash_below_threshold")?.evidence).toContain("3 deposits");
 
@@ -110,7 +111,7 @@ describe("/api/cases/:id/investigation", () => {
     }
   });
 
-  it("confirms, dismisses and reopens suggested and manual flags", async () => {
+  it("keeps suggested flags confirmed until removed, and deletes manual ones", async () => {
     const { url } = await newCase();
     await saveScope(url, null);
     const decide = async (code: string, decision: string | null) =>
@@ -124,10 +125,13 @@ describe("/api/cases/:id/investigation", () => {
     const manual = await decide("no_economic_purpose", "confirmed");
     expect(flag(manual, "no_economic_purpose")).toMatchObject({ origin: "manual", evidence: null });
 
-    const reopened = await decide("cash_below_threshold", null);
-    expect(flag(reopened, "cash_below_threshold")?.decision).toBeNull();
-    const removed = await decide("no_economic_purpose", null);
-    expect(flag(removed, "no_economic_purpose")).toBeUndefined();
+    const removed = await decide("cash_below_threshold", "dismissed");
+    expect(flag(removed, "cash_below_threshold")?.decision).toBe("dismissed");
+    // Clearing a decision on a suggested flag brings it back as confirmed.
+    const back = await decide("cash_below_threshold", null);
+    expect(flag(back, "cash_below_threshold")?.decision).toBe("confirmed");
+    const deleted = await decide("no_economic_purpose", null);
+    expect(flag(deleted, "no_economic_purpose")).toBeUndefined();
     expect((await analyst.put(`${url}/red-flags/made_up`).send({ decision: null })).status).toBe(
       404,
     );
@@ -168,9 +172,12 @@ describe("/api/cases/:id/investigation", () => {
     const { caseId, url } = await newCase();
     const done = await investigate(analyst, caseId, "escalate");
     expect(done.missing).toEqual([]);
-    const bare = (
-      await analyst.put(`${url}/red-flags/no_economic_purpose`).send({ decision: "dismissed" })
-    ).body as Investigation;
+    // Removing every flag, suggested ones included, leaves nothing confirmed.
+    let bare = done;
+    for (const { code } of done.redFlags) {
+      bare = (await analyst.put(`${url}/red-flags/${code}`).send({ decision: "dismissed" }))
+        .body as Investigation;
+    }
     expect(bare.missing).toEqual(["Confirm at least one red flag to escalate."]);
     const res = await analyst.post(`/api/cases/${caseId}/submit`).send({ version: bare.version });
     expect(res.body.error.code).toBe("investigation_incomplete");
@@ -178,7 +185,7 @@ describe("/api/cases/:id/investigation", () => {
 
   it("waits for every filed SAR of the customer to join the case", async () => {
     const { ids, customerId } = await makeAlerts(60);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const caseId = (await openCase(analyst, customerId, ids)).id;
     await analyst.post(`/api/cases/${caseId}/start`);
     const { version } = await investigate(analyst, caseId);

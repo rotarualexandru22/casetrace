@@ -15,20 +15,31 @@ export function EvidenceSections({ alert }: { alert: AlertDetail }) {
         {evidence.recognised ? (
           <ul className="flex flex-col">
             {evidence.tests.map((test) => (
-              <li key={test.key} className="flex gap-2 border-b border-rule-hair py-1.5">
+              <li key={test.key} className="flex gap-2 border-b border-rule-hair py-2">
                 <span className="pt-0.5">
                   <TestKey letter={test.key} />
                 </span>
-                <div className="min-w-0">
-                  <p className="font-semibold">{test.label}</p>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="font-semibold">{test.label}</span>
+                    {/* The word carries the state; scarlet marks only the thresholds crossed. */}
+                    <span
+                      className={`text-label font-bold tracking-[0.06em] uppercase ${
+                        test.met === false ? "text-ink-secondary" : "text-red"
+                      }`}
+                    >
+                      {test.met === false ? "Not met" : "Crossed"}
+                    </span>
+                  </p>
                   <p>
                     <span className="text-ink-secondary">Observed </span>
-                    {test.observed}
+                    <span
+                      className={`font-semibold tabular-nums ${test.met === false ? "" : "text-red"}`}
+                    >
+                      {test.observed}
+                    </span>
                   </p>
-                  <p>
-                    <span className="text-ink-secondary">Required </span>
-                    {test.required}
-                  </p>
+                  <p className="text-ink-secondary">Required {test.required}</p>
                 </div>
               </li>
             ))}

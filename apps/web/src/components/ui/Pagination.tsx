@@ -1,4 +1,5 @@
 import { Button } from "./Button";
+import { controlFocusClasses, singleLineClasses } from "./Field";
 import { ChevronLeftIcon, ChevronRightIcon } from "./icons";
 
 export function Pagination({
@@ -23,7 +24,7 @@ export function Pagination({
   return (
     <nav
       aria-label="Pagination"
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-rule-hair bg-paper px-4 py-1.5"
+      className="flex flex-wrap items-center justify-between gap-2 border-t border-rule-hair bg-paper px-6 py-1.5"
     >
       <p>
         {first} to {last} of {total}
@@ -34,7 +35,7 @@ export function Pagination({
           <select
             value={pageSize}
             onChange={(event) => onPageSize(Number(event.target.value))}
-            className="h-8 rounded-xs border border-rule-control bg-paper px-1 text-ink"
+            className={`${singleLineClasses} cursor-pointer rounded-sm border border-rule-control bg-paper px-1.5 text-ink transition-[border-color,box-shadow] duration-150 hover:border-ink-secondary ${controlFocusClasses}`}
           >
             {pageSizes.map((size) => (
               <option key={size}>{size}</option>

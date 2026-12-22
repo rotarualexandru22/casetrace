@@ -13,6 +13,7 @@ export function createAlertRouter(ctx: AppContext): Router {
   router.get("/", controller.list);
   router.get("/:alertId", controller.detail);
   router.post("/:alertId/assign", requireRole("analyst"), controller.assign);
+  router.post("/:alertId/open-case", requireRole("analyst"), controller.openCase);
   router.post("/:alertId/release", requireRole("analyst"), controller.release);
   router.post("/:alertId/close", requireRole("analyst"), controller.close);
 

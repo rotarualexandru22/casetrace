@@ -10,7 +10,7 @@ export function SarTable({ rows }: { rows: SarSummary[] }) {
     <Table>
       <thead>
         <tr>
-          <Th>SAR</Th>
+          <Th className="pl-6">SAR</Th>
           <Th>Customer</Th>
           <Th>Summary</Th>
           <Th>From</Th>
@@ -22,8 +22,8 @@ export function SarTable({ rows }: { rows: SarSummary[] }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.id} className="hover:bg-selected">
-            <Td className="whitespace-nowrap">
+          <tr key={row.id} className="hover:bg-band">
+            <Td className="pl-6 whitespace-nowrap">
               <Link href={`/sars/${row.id}`} className="font-mono text-xs font-medium underline">
                 {sarReference(row.id)}
               </Link>

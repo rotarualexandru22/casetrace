@@ -1,7 +1,7 @@
 import type { CustomerListQuery } from "@casetrace/shared";
-import { and, asc, count, eq, ilike, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, ilike, or, sql, type SQL } from "drizzle-orm";
 import type { DbOrTx } from "../../db/client.js";
-import { accounts, customers } from "../../db/schema.js";
+import { accounts, alerts, customers } from "../../db/schema.js";
 import { escapeLike, offsetFor } from "../../utils/pagination.js";
 
 const summaryColumns = {
@@ -18,24 +18,47 @@ const summaryColumns = {
   city: customers.city,
 };
 
+// The name test: anywhere in the name, or at the start of the name or of one of its words.
+function nameFilter(query: CustomerListQuery): SQL | undefined {
+  if (!query.search) return undefined;
+  const term = escapeLike(query.search);
+  if (query.match !== "prefix") return ilike(customers.name, `%${term}%`);
+  return or(ilike(customers.name, `${term}%`), ilike(customers.name, `% ${term}%`));
+}
+
 // Builds the WHERE clause from the optional filters; every value is sent as a bind parameter.
-function filters(query: CustomerListQuery): SQL | undefined {
+function filters(query: CustomerListQuery, db: DbOrTx): SQL | undefined {
   return and(
-    query.search ? ilike(customers.name, `%${escapeLike(query.search)}%`) : undefined,
+    nameFilter(query),
+    query.withAlerts
+      ? exists(
+          db
+            .select({ one: sql`1` })
+            .from(alerts)
+            .where(eq(alerts.customerId, customers.id)),
+        )
+      : undefined,
     query.country ? eq(customers.country, query.country) : undefined,
     query.type ? eq(customers.type, query.type) : undefined,
     query.riskRating ? eq(customers.riskRating, query.riskRating) : undefined,
   );
 }
 
+// Suggestions list whole-name matches first, then alphabetically; plain lists keep id order.
+function ordering(query: CustomerListQuery): SQL[] {
+  if (query.match !== "prefix" || !query.search) return [asc(customers.id)];
+  const startsName = ilike(customers.name, `${escapeLike(query.search)}%`);
+  return [desc(startsName), asc(customers.name), asc(customers.id)];
+}
+
 export async function listCustomers(db: DbOrTx, query: CustomerListQuery) {
-  const where = filters(query);
+  const where = filters(query, db);
   const [rows, [totals]] = await Promise.all([
     db
       .select(summaryColumns)
       .from(customers)
       .where(where)
-      .orderBy(asc(customers.id))
+      .orderBy(...ordering(query))
       .limit(query.pageSize)
       .offset(offsetFor(query)),
     db.select({ total: count() }).from(customers).where(where),

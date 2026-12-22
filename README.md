@@ -1,10 +1,14 @@
 # CaseTrace
 
+[![CI](https://github.com/rotarualexandru22/casetrace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rotarualexandru22/casetrace/actions/workflows/ci.yml)
+
 An AML transaction-monitoring rules engine with a case investigation workbench, built on synthetic data.
 
 Rules scan transactions and raise alerts that explain why they fired. Analysts raise internal suspicious activity reports (SARs), investigate them as cases, send requests for information and pass cases to QA review. Every action is audited.
 
-> Work in progress.
+**Live demo:** https://casetrace-sable.vercel.app. The API runs on a free plan, so the first request after a quiet spell can take about a minute while the server wakes up.
+
+**Demo accounts:** two analysts (`analyst1@example.com`, `analyst2@example.com`), a QA reviewer (`qa@example.com`) and an admin (`admin@example.com`). The shared demo password is published with the project's case study on the author's portfolio. All data is synthetic.
 
 ## Architecture
 
@@ -80,6 +84,7 @@ Run from the project root.
 | `npm run lint` | ESLint in every workspace and in `e2e` |
 | `npm run typecheck` | `tsc --noEmit` in every workspace and in `e2e` |
 | `npm test` | Vitest in every workspace; API tests create and drop a temporary `<database>_test` database, so the local PostgreSQL must be running |
+| `npm run test:coverage` | The same tests, with line and branch coverage of the API, printed as a summary and written to `apps/api/coverage`; CI keeps the HTML report as the `api-coverage` artifact. Web pages are covered by the end-to-end tests and the shared schemas through the API tests, so coverage is reported for the API only |
 | `npm run test:e2e` | Playwright tests; needs `npm run build` first, a freshly seeded database with alerts and, once, `npx playwright install chromium` |
 | `npm run format` / `format:check` | Prettier write / check |
 | `npm run db:up` / `db:down` | Start / stop the local PostgreSQL container |
@@ -103,7 +108,7 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `POST /api/auth/logout` | Refresh cookie | End the session and clear cookies |
 | `GET /api/auth/me` | Signed in | The current user |
 | `GET /api/users` | Admin | Staff accounts |
-| `GET /api/customers` | Signed in | Paginated customers; filters `search`, `country`, `type`, `riskRating` |
+| `GET /api/customers` | Signed in | Paginated customers; filters `search` (with `match=prefix` for names or words starting with it), `withAlerts=true`, `country`, `type`, `riskRating` |
 | `GET /api/customers/:id` | Signed in | One customer with accounts |
 | `GET /api/customers/:id/transactions` | Signed in | Paginated transactions, newest first; filters `from`, `to`, `channel`, `direction` |
 | `GET /api/rules` | Signed in | Detection rules with their current parameters |
@@ -113,18 +118,19 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/rules/:code` | Admin | A rule with its parameter fields, defaults and version history |
 | `PUT /api/rules/:code/params` | Admin | Save new parameters as the next version `{ params, expectedVersion, reason }` |
 | `POST /api/rules/:code/dry-run` | Admin | Backtest stored and proposed `{ params }` without writing alerts |
-| `GET /api/alerts` | Signed in | Paginated alerts; filters `status`, `ruleCode`, `typology`, `customerId`, `minScore`, `assignee` (`me`, `none`), `periodFrom`, `periodTo`; sort `score` or `activity` |
+| `GET /api/alerts` | Signed in | Paginated alerts; filters `status`, `ruleCode`, `typology`, `customerId`, `minScore`, `assignee` (`me`, `none`), `periodFrom`, `periodTo`; sort `score` or `activity`, `order` `desc` (default) or `asc` |
 | `GET /api/alerts/:id` | Signed in | One alert with its evidence, flagged transactions and closure |
-| `POST /api/alerts/:id/assign` | Analyst | Take ownership of an unreviewed alert; `409` if already taken |
+| `POST /api/alerts/:id/assign` | Analyst | Take an unreviewed alert and open it as a case named after it (AL-0030), or add it to your open case for that customer; `409` if already taken or if the customer's open case belongs to another analyst or is with QA |
+| `POST /api/alerts/:id/open-case` | Analyst, owner | Open an alert already in review as a case, the same way |
 | `POST /api/alerts/:id/release` | Analyst, owner | Return an alert to the queue |
-| `POST /api/alerts/:id/close` | Analyst, owner | Close as a false positive with a reason category and a note |
+| `POST /api/alerts/:id/close` | Analyst (owner, or anyone for an unassigned alert) | Close as a false positive with a reason category and a note |
 | `GET /api/sars` | Signed in | Paginated SARs; `view` (`queue`, `todo`, `mine`, `all`), `status`, `source` |
 | `GET /api/sars/:id` | Signed in | One SAR with its sections and alerts; a draft is visible to its author only |
 | `POST /api/sars` | Analyst, admin | Start a draft about a customer; analysts may link their `alertIds`, admins give a referral `source` |
 | `PUT /api/sars/:id`, `POST /api/sars/:id/discard` | Author | Save or discard a draft; a save names the `version` it was edited from |
 | `POST /api/sars/:id/alerts/:alertId/remove` | Author | Take an alert out of a draft |
 | `POST /api/sars/:id/submit` | Author | File the `version` shown, and take it (`destination: me`) or queue it |
-| `POST /api/sars/take-next`, `/:id/take` | Analyst | Take the next or a chosen SAR from the queue |
+| `POST /api/sars/take-next`, `/:id/take` | Analyst | Take the next or a chosen SAR from the queue; `take-next` first tops the queue up to 3 with new demo referrals and allows 6 takes a minute per account |
 | `POST /api/sars/:id/assign` | Admin | Give an unopened SAR to an analyst |
 | `POST /api/sars/:id/open-case` | Analyst, assignee | Open a case from the SAR, or add it to the customer's open case |
 | `GET /api/cases` | Signed in | Paginated cases with days open and SLA breach; filters `status`, `priority`, `assignee` (`me`), `active`, `customerId`, `breached` |
@@ -141,6 +147,7 @@ All endpoints except `/health` live under `/api` and return JSON. Errors use one
 | `GET /api/reviews` | Signed in | Cases waiting for QA, longest waiting first |
 | `POST /api/cases/:id/review` | QA, not owner or SAR author | Approve (closes the case) or return with reasons |
 | `GET /api/dashboard` | Signed in | Alerts per rule by status, open case ageing, due dates kept and missed, and dispositions, read from one snapshot |
+| `GET /api/dashboard/pulse` | Signed in | Records waiting at each workflow station, alerts by month of flagged activity, and the latest audited workflow actions; the dashboard polls it every 30 seconds |
 | `GET /api/cases/:id/audit` | Signed in | Audit trail of the case, its SARs and alerts |
 | `POST /api/cases/:id/rfis` | Analyst, owner | Record a request for information as sent |
 | `GET /api/cases/:id/rfis/:rfiId/activity` | Signed in | Account activity since the RFI |
@@ -154,14 +161,14 @@ Authentication uses a 15-minute JWT access token and a 7-day rotating refresh to
 - **Alert queue:** filter by review state, rule, score, activity period and owner; sort and paginate. The view lives in the address bar, so it survives a reload and can be shared.
 - **Evidence panel:** the finding, each rule test with the observed value beside the threshold stored on the alert, the supporting transactions and the customer profile. Partial evidence is labelled as such.
 - **My work:** an analyst's open cases by due date, SARs waiting to be opened or finished, and the next SAR from the queue.
-- **Triage:** analysts assign, release and close alerts as false positives, write a SAR from them or add them to their open case.
-- **SARs:** a queue and lists, a draft editor prefilled from customer and alert data, and referrals recorded and assigned by admins.
+- **Triage:** assigning an alert opens it as a case named after it (AL-0030), or adds it to the analyst's open case for that customer; an unassigned alert can be closed as a false positive straight away.
+- **SARs:** a queue that tops itself up with demo referrals, lists, a guided form (customer, what happened, evidence, review and file) prefilled from customer and alert data, and referrals recorded and assigned by admins.
 - **Case workbench:** a case list with SLA and RFI indicators; a case page with the SARs, the alerts and their evidence, RFIs, notes, the transaction timeline with flagged payments highlighted and the customer profile.
 - **Rules (admin):** every rule with its version and backtest figures; a rule page with its parameters, a dry run comparing the values in use with the proposed ones, saving with a reason once the dry run is current, and the version history.
-- **Investigation and QA:** four steps (scope, red flags, analysis, decision), a QA queue and checklist, every submitted version, and the audit trail on the case page.
-- **Dashboard:** alerts per rule by status, open cases by age and priority, due dates kept and missed, and how alerts and cases were decided. Built as ruled schedules with plain CSS bars; each count opens its filtered list where one exists.
+- **Investigation and QA:** a workbench on the case page with a task list that points to the next step (start, scope, red flags, optional RFI, analysis, decision, send to QA), the task at hand and an evidence pane; a QA queue and checklist, every submitted version, and the audit trail.
+- **Dashboard:** alerts per rule by status, open cases by age and priority, due dates kept and missed, and how alerts and cases were decided. Charts (Recharts) of the records waiting at each workflow station, alerts by month of flagged activity and the latest workflow actions refresh every 30 seconds; each chart has a table view, and each count opens its filtered list where one exists.
 - **Linked customers:** on the case and SAR pages, other customers sharing the subject's address, a director or owner, or an uncommon counterparty, each with the reason written out, their open alerts and case. Customer profiles show the address.
-- **Keyboard:** arrow keys or `j` / `k` move, `Enter` opens, `Esc` closes, `a` assigns, `x` closes as false positive, `?` lists the shortcuts. Single-letter keys can be switched off.
+- **Keyboard:** arrow keys move between alerts, `Enter` opens the evidence and `Esc` closes it.
 - **Themes:** light and dark, following the system until chosen.
 - **Sessions:** an expired access token is renewed once and the request replayed. Pages are guarded in the browser, because the auth cookies are scoped to `/api`; the API enforces every permission.
 

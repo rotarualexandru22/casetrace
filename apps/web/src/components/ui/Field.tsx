@@ -1,7 +1,14 @@
 import type { ReactNode } from "react";
 
-export const controlClasses =
-  "w-full rounded-xs border border-rule-control bg-paper px-2 text-ink aria-[invalid=true]:border-red disabled:opacity-55";
+// Focus turns the control's own border cobalt (a 2px line) instead of adding an outline around it;
+// an invalid control stays scarlet while focused, so the problem is never hidden.
+export const controlFocusClasses =
+  "focus-visible:border-accent focus-visible:shadow-[inset_0_0_0_1px_var(--accent)] focus-visible:outline-none aria-[invalid=true]:focus-visible:border-red aria-[invalid=true]:focus-visible:shadow-[inset_0_0_0_1px_var(--red)]";
+
+// One 32px line: equal line height for inputs and selects, nudged 2px down because Overpass sits high.
+export const singleLineClasses = "h-8 pt-0.5 leading-5";
+
+export const controlClasses = `w-full rounded-sm border border-rule-control bg-paper px-2.5 text-ink transition-[border-color,box-shadow] duration-150 hover:border-ink-secondary aria-[invalid=true]:border-red disabled:opacity-55 ${controlFocusClasses}`;
 
 export interface FieldProps {
   id: string;

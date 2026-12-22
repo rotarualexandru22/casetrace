@@ -4,9 +4,10 @@ import type { SarDetail, SessionUser } from "@casetrace/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { caseReference } from "@/components/features/cases/labels";
 import { Button } from "@/components/ui/Button";
+import { CheckIcon } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/Notice";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -60,8 +61,11 @@ function AssignControl({ sar, save }: { sar: SarDetail; save: SaveSar }) {
   );
 }
 
+// Long enough to swallow the second click of a double-click on "Take SAR".
+const SETTLE_MS = 600;
+
 // Opens the case, or adds the SAR to the customer's open case.
-function OpenCaseButton({ sar }: { sar: SarDetail }) {
+function OpenCaseButton({ sar, settling = false }: { sar: SarDetail; settling?: boolean }) {
   const router = useRouter();
   const client = useQueryClient();
   const notify = useToast();
@@ -71,7 +75,9 @@ function OpenCaseButton({ sar }: { sar: SarDetail }) {
       client.setQueryData(["case", detail.id], detail);
       const stale = [["sar"], ["sars"], ["cases"], ["alert"], ["alerts"], ["case-sars"]];
       for (const queryKey of stale) void client.invalidateQueries({ queryKey });
-      notify(`${caseReference(detail.id)} ${sar.customerCase ? "updated" : "opened"}.`);
+      notify(
+        `${caseReference(detail.id, detail.originAlertId)} ${sar.customerCase ? "updated" : "opened"}.`,
+      );
       router.push(`/cases/${detail.id}`);
     },
     onError: (error) => {
@@ -81,9 +87,50 @@ function OpenCaseButton({ sar }: { sar: SarDetail }) {
   });
 
   return (
-    <Button variant="primary" busy={open.isPending} onClick={() => open.mutate()}>
-      {sar.customerCase ? `Add to ${caseReference(sar.customerCase.id)}` : "Open case"}
+    <Button
+      variant="primary"
+      busy={open.isPending}
+      aria-disabled={settling || undefined}
+      onClick={() => {
+        if (!settling) open.mutate();
+      }}
+    >
+      {sar.customerCase
+        ? `Add to ${caseReference(sar.customerCase.id, sar.customerCase.originAlertId)}`
+        : "Open case"}
     </Button>
+  );
+}
+
+// Right after taking a SAR: says it is yours, then brings in the next step without a jump.
+function TakenNextStep({ sar }: { sar: SarDetail }) {
+  const [shown, setShown] = useState(false);
+  const [settling, setSettling] = useState(true);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    const timer = setTimeout(() => setSettling(false), SETTLE_MS);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, []);
+
+  return (
+    <div
+      role="status"
+      className={`flex flex-wrap items-center gap-3 transition-opacity duration-200 ease-out ${shown ? "opacity-100" : "opacity-0"}`}
+    >
+      <p className="flex items-center gap-1.5">
+        <span className="text-green">
+          <CheckIcon />
+        </span>
+        <span>
+          <span className="font-semibold">SAR taken.</span>{" "}
+          <span className="text-ink-secondary">Next: open a case to investigate it.</span>
+        </span>
+      </p>
+      <OpenCaseButton sar={sar} settling={settling} />
+    </div>
   );
 }
 
@@ -98,6 +145,10 @@ export function SarActions({
   save: SaveSar;
 }) {
   const bar = useKeptFocus<HTMLDivElement>();
+  // Set when this page took the SAR, so the hand-off to "Open case" is announced, not swapped in.
+  const [takenHere, setTakenHere] = useState(false);
+  // A double-click lands before the busy state renders, so a second take is stopped here.
+  const taking = useRef(false);
   const explain = (text: string) => <p className="text-ink-secondary">{text}</p>;
 
   function content() {
@@ -106,7 +157,7 @@ export function SarActions({
         <p className="text-ink-secondary">
           Investigated in{" "}
           <Link href={`/cases/${sar.caseId}`} className="font-semibold text-ink underline">
-            {caseReference(sar.caseId)}
+            {caseReference(sar.caseId, sar.caseOriginAlertId)}
           </Link>
           .
         </p>
@@ -119,7 +170,19 @@ export function SarActions({
         <Button
           variant="primary"
           busy={save.isPending}
-          onClick={() => save.mutate({ run: () => sarApi.take(sar.id), message: "SAR taken." })}
+          onClick={() => {
+            if (taking.current) return;
+            taking.current = true;
+            save.mutate(
+              { run: () => sarApi.take(sar.id), message: "SAR taken." },
+              {
+                onSuccess: () => setTakenHere(true),
+                onSettled: () => {
+                  taking.current = false;
+                },
+              },
+            );
+          }}
         >
           Take SAR
         </Button>
@@ -130,17 +193,17 @@ export function SarActions({
     }
     if (sar.customerCase && !sar.customerCase.acceptsSars) {
       return explain(
-        `This customer's case, ${caseReference(sar.customerCase.id)}, is with QA and cannot take more SARs.`,
+        `This customer's case, ${caseReference(sar.customerCase.id, sar.customerCase.originAlertId)}, is with QA and cannot take more SARs.`,
       );
     }
-    return <OpenCaseButton sar={sar} />;
+    return takenHere ? <TakenNextStep sar={sar} /> : <OpenCaseButton sar={sar} />;
   }
 
   return (
     <div
       ref={bar}
       tabIndex={-1}
-      className="flex flex-wrap items-end gap-2 border-b border-rule-hair bg-band px-4 py-2"
+      className="flex flex-wrap items-end gap-2 border-b border-rule-hair bg-desk px-6 py-2.5"
     >
       {content()}
     </div>

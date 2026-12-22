@@ -1,12 +1,26 @@
 import type { SarListQuery } from "@casetrace/shared";
-import { and, asc, count, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../../db/client.js";
-import { alerts, customers, sarAlerts, sars, users } from "../../db/schema.js";
+import { alerts, cases, customers, sarAlerts, sars, users } from "../../db/schema.js";
 import { offsetFor } from "../../utils/pagination.js";
 
 const author = alias(users, "author");
 const assignee = alias(users, "assignee");
+// The case a SAR was opened into, for the alert that names it.
+const sarCase = alias(cases, "sar_case");
 
 const alertCount = sql<number>`(SELECT COUNT(*)::int FROM sar_alerts sa WHERE sa.sar_id = sars.id)`;
 
@@ -27,6 +41,7 @@ const sarColumns = {
   assigneeId: sars.assigneeId,
   assigneeName: assignee.name,
   caseId: sars.caseId,
+  caseOriginAlertId: sarCase.originAlertId,
   createdAt: sars.createdAt,
   updatedAt: sars.updatedAt,
   submittedAt: sars.submittedAt,
@@ -45,7 +60,8 @@ function selectSars(db: DbOrTx) {
     .from(sars)
     .innerJoin(customers, eq(customers.id, sars.customerId))
     .leftJoin(author, eq(author.id, sars.authorId))
-    .leftJoin(assignee, eq(assignee.id, sars.assigneeId));
+    .leftJoin(assignee, eq(assignee.id, sars.assigneeId))
+    .leftJoin(sarCase, eq(sarCase.id, sars.caseId));
 }
 
 export type SarRow = Awaited<ReturnType<typeof selectSars>>[number];
@@ -112,12 +128,25 @@ export async function lockSarRow(db: DbOrTx, id: number) {
 
 export type LockedSar = NonNullable<Awaited<ReturnType<typeof lockSarRow>>>;
 
-// The next queued SAR nobody else is taking: highest priority, then the longest waiting.
-export async function lockNextQueued(db: DbOrTx) {
+const customerCase = alias(cases, "customer_case");
+
+// The next queued SAR nobody else is taking: highest priority, then the longest waiting. A SAR
+// whose customer has an open case owned by another analyst is left for that case's owner.
+export async function lockNextQueued(db: DbOrTx, userId: number) {
+  const ownedElsewhere = db
+    .select({ id: customerCase.id })
+    .from(customerCase)
+    .where(
+      and(
+        eq(customerCase.customerId, sars.customerId),
+        notInArray(customerCase.status, ["closed_reviewed", "closed_escalated"]),
+        ne(customerCase.assigneeId, userId),
+      ),
+    );
   const [row] = await db
     .select()
     .from(sars)
-    .where(eq(sars.status, "queued"))
+    .where(and(eq(sars.status, "queued"), notExists(ownedElsewhere)))
     .orderBy(desc(sars.priority), asc(sars.submittedAt), asc(sars.id))
     .limit(1)
     .for("update", { skipLocked: true });

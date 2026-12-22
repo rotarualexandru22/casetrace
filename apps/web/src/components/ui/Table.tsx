@@ -1,15 +1,16 @@
 import type { ComponentProps } from "react";
 
-// Ruled schedule styles: banded header closed by a heavy rule, hair rules between rows.
+// Dense table styles: banded header with small uppercase labels, hair rules between rows.
+// Relative, so a screen-reader caption stays inside the scroll box it belongs to.
 export function Table({ className = "", ...props }: ComponentProps<"table">) {
-  return <table className={`w-full border-collapse text-left ${className}`} {...props} />;
+  return <table className={`relative w-full border-collapse text-left ${className}`} {...props} />;
 }
 
 export function Th({ className = "", ...props }: ComponentProps<"th">) {
   return (
     <th
       scope="col"
-      className={`sticky top-0 z-10 h-8 border-b-2 border-accent bg-band px-2 text-xs font-semibold whitespace-nowrap text-ink-secondary ${className}`}
+      className={`sticky top-0 z-10 h-8 border-b border-rule-control/60 bg-band px-2 text-label font-semibold tracking-[0.06em] whitespace-nowrap text-ink-secondary uppercase ${className}`}
       {...props}
     />
   );

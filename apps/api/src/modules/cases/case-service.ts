@@ -44,6 +44,7 @@ function openRfiStage(row: CaseRow, now: Date) {
 function toCaseSummary(row: CaseRow, now: Date): CaseSummary {
   return {
     id: row.id,
+    originAlertId: row.origin_alert_id,
     status: row.status,
     priority: row.priority,
     assigneeId: row.assignee_id,

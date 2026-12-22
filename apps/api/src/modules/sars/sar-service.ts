@@ -27,6 +27,7 @@ function toSarSummary(row: SarRow): SarSummary {
     assigneeId: row.assigneeId,
     assigneeName: row.assigneeName,
     caseId: row.caseId,
+    caseOriginAlertId: row.caseOriginAlertId,
     alertCount: row.alertCount,
     createdAt: row.createdAt.toISOString(),
     submittedAt: row.submittedAt?.toISOString() ?? null,
@@ -47,6 +48,7 @@ async function toSarDetail(ctx: AppContext, row: SarRow): Promise<SarDetail> {
     customerCase: openCase
       ? {
           id: openCase.id,
+          originAlertId: openCase.originAlertId,
           assigneeId: openCase.assigneeId,
           acceptsSars: WORKABLE_STATUSES.includes(openCase.status),
         }

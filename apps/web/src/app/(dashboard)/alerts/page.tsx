@@ -9,7 +9,7 @@ export default function AlertsPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-4">
+        <div className="px-6 py-4">
           <Spinner label="Loading alerts" />
         </div>
       }

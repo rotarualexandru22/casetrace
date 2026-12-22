@@ -7,5 +7,12 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 20_000,
     hookTimeout: 60_000,
+    // With --coverage: every source file counts, test helpers excepted; a summary and an HTML report.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.ts"],
+      exclude: ["src/test/**", "src/**/*.test.ts"],
+      reporter: ["text-summary", "html"],
+    },
   },
 });

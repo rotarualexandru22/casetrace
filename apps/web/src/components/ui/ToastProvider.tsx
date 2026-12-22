@@ -10,16 +10,24 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { CloseIcon } from "./icons";
 
 type Tone = "success" | "error";
+// A place the message points to, such as the case an alert was opened as.
+interface ToastLink {
+  href: string;
+  label: string;
+}
+
 interface Toast {
   id: number;
   tone: Tone;
   message: string;
+  link?: ToastLink | undefined;
 }
 
-type Notify = (message: string, tone?: Tone) => void;
+type Notify = (message: string, tone?: Tone, link?: ToastLink) => void;
 
 interface Regions {
   toasts: Toast[];
@@ -52,11 +60,20 @@ function ToastList({ shown }: { shown: boolean }) {
         toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`flex items-center gap-3 rounded-sm border bg-paper py-1.5 pr-1.5 pl-3 shadow-float ${
+            className={`flex items-center gap-3 rounded-md border bg-paper py-1.5 pr-1.5 pl-3 shadow-float ${
               toast.tone === "error" ? "border-red text-red" : "border-accent text-ink"
             }`}
           >
             <span>{toast.message}</span>
+            {toast.link && (
+              <Link
+                href={toast.link.href}
+                onClick={() => dismiss(toast.id)}
+                className="font-semibold whitespace-nowrap underline"
+              >
+                {toast.link.label}
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
@@ -94,9 +111,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const notify = useCallback<Notify>(
-    (message, tone = "success") => {
+    (message, tone = "success", link) => {
       const id = Date.now() + Math.random();
-      setToasts((list) => [...list.slice(-2), { id, tone, message }]);
+      setToasts((list) => [...list.slice(-2), { id, tone, message, link }]);
       // Errors stay until dismissed.
       if (tone === "success") setTimeout(() => dismiss(id), VISIBLE_MS);
     },

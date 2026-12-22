@@ -20,9 +20,63 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
+// The product mark: a line passing through an interchange station.
+export const BrandMark = ({ className = "" }: { className?: string }) => (
+  <svg
+    viewBox="0 0 20 20"
+    width="20"
+    height="20"
+    aria-hidden="true"
+    className={`shrink-0 ${className}`}
+  >
+    <path
+      d="M1 15h4l4-4h2l4-4h4"
+      fill="none"
+      stroke="var(--nav-station)"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="10" cy="11" r="3.6" fill="var(--nav)" stroke="var(--on-nav)" strokeWidth="2" />
+  </svg>
+);
+
 export const CloseIcon = () => (
   <Icon>
     <path d="M4 4l8 8M12 4l-8 8" />
+  </Icon>
+);
+
+export const TrashIcon = () => (
+  <Icon>
+    <path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 8.5h6.6l.7-8.5M6.75 7v3.75M9.25 7v3.75" />
+  </Icon>
+);
+
+export const CheckIcon = () => (
+  <Icon>
+    <path d="M3.5 8.5l3 3 6-7" />
+  </Icon>
+);
+
+export const CalendarIcon = () => (
+  <Icon>
+    <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+    <path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" />
+  </Icon>
+);
+
+export const EyeIcon = () => (
+  <Icon>
+    <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
+    <circle cx="8" cy="8" r="2" />
+  </Icon>
+);
+
+// The eye shut: a closed lid with lashes.
+export const EyeClosedIcon = () => (
+  <Icon>
+    <path d="M1.5 6.5S4 10 8 10s6.5-3.5 6.5-3.5M4 9l-1.2 1.8M8 10v2.2M12 9l1.2 1.8" />
   </Icon>
 );
 

@@ -4,7 +4,7 @@ import { currentUser } from "../../middleware/require-role.js";
 import type { AppContext } from "../../types/app-context.js";
 import { parseIdParam } from "../../utils/params.js";
 import { getAlertDetail, getAlertPage } from "./alert-service.js";
-import { assignAlert, closeAlert, releaseAlert } from "./alert-triage-service.js";
+import { assignAlert, openAlertAsCase, closeAlert, releaseAlert } from "./alert-triage-service.js";
 
 // Validates request input and turns service results into responses.
 export function createAlertController(ctx: AppContext) {
@@ -21,6 +21,10 @@ export function createAlertController(ctx: AppContext) {
     res.json(await assignAlert(ctx, parseIdParam(req.params.alertId), currentUser(res).id));
   };
 
+  const openCase: RequestHandler = async (req, res) => {
+    res.json(await openAlertAsCase(ctx, parseIdParam(req.params.alertId), currentUser(res).id));
+  };
+
   const release: RequestHandler = async (req, res) => {
     res.json(await releaseAlert(ctx, parseIdParam(req.params.alertId), currentUser(res).id));
   };
@@ -31,5 +35,5 @@ export function createAlertController(ctx: AppContext) {
     res.json(await closeAlert(ctx, alertId, currentUser(res).id, request));
   };
 
-  return { list, detail, assign, release, close };
+  return { list, detail, assign, openCase, release, close };
 }

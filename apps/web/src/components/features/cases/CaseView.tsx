@@ -1,12 +1,9 @@
 "use client";
 
-import { LinkedCustomers } from "@/components/features/links/LinkedCustomers";
-import { linkApi } from "@/lib/link-api";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { InvestigationSection } from "@/components/features/investigation/InvestigationSection";
-import { CaseSubmissions } from "@/components/features/qa/CaseSubmissions";
-import { RfiSection } from "@/components/features/rfis/RfiSection";
+import { WorkflowLine } from "@/components/features/workflow/WorkflowLine";
+import { caseStations } from "@/components/features/workflow/stations";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ServerNotice } from "@/components/layout/ServerNotice";
 import { Button } from "@/components/ui/Button";
@@ -18,13 +15,9 @@ import { caseApi } from "@/lib/case-api";
 import { ApiError } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
 import { CaseActions } from "./CaseActions";
-import { CaseAlerts } from "./CaseAlerts";
-import { CaseAudit } from "./CaseAudit";
+import { CaseWorkbench } from "./CaseWorkbench";
+import { Badge } from "@/components/ui/Badge";
 import { PriorityBadge, SlaBadge } from "./CaseBadges";
-import { CaseNotes } from "./CaseNotes";
-import { CaseProfile } from "./CaseProfile";
-import { CaseSars } from "./CaseSars";
-import { CaseTimeline } from "./CaseTimeline";
 import { CASE_STATUS_LABELS, caseReference } from "./labels";
 import { useCaseChange } from "./use-case-change";
 
@@ -70,12 +63,13 @@ export function CaseView({ caseId }: { caseId: number }) {
     ["open", "in_progress", "pending_rfi"].includes(item.status);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
-        title={`${caseReference(item.id)} · ${item.customer.name}`}
+        title={`${caseReference(item.id, item.originAlertId)} · ${item.customer.name}`}
         context={`${CASE_STATUS_LABELS[item.status]} · owner ${item.assigneeName} · opened ${formatDate(item.openedAt)} · due ${formatDate(item.slaDueAt)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {item.originAlertId !== null && <Badge tone="neutral">From alert</Badge>}
             <PriorityBadge priority={item.priority} />
             <SlaBadge item={item} now={query.dataUpdatedAt} />
             <Link href="/cases" className="underline">
@@ -86,33 +80,15 @@ export function CaseView({ caseId }: { caseId: number }) {
       />
       <CaseActions item={item} user={user} save={save} />
       <div
-        className="min-h-0 flex-1 overflow-auto pb-8"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 pt-4 pb-8"
         tabIndex={0}
         role="region"
         aria-label="Case file"
       >
-        <div className="grid xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="min-w-0 xl:order-1">
-            <CaseSars caseId={item.id} />
-            {canWork && item.status !== "open" && <InvestigationSection item={item} save={save} />}
-            <CaseSubmissions item={item} user={user} save={save} />
-            <CaseAlerts alerts={item.alerts} user={user} />
-            <RfiSection item={item} canWork={canWork} save={save} />
-            <CaseNotes item={item} canWrite={canWork} save={save} />
-            <CaseTimeline caseId={item.id} />
-            <CaseAudit caseId={item.id} />
-          </div>
-          <aside
-            aria-label="Subject"
-            className="min-w-0 xl:order-2 xl:border-l xl:border-rule-hair"
-          >
-            <CaseProfile profile={item.profile} />
-            <LinkedCustomers
-              queryKey={["case-links", item.id]}
-              load={() => linkApi.forCase(item.id)}
-            />
-          </aside>
+        <div className="rounded-md border border-rule-hair bg-paper px-6 pt-5 pb-4">
+          <WorkflowLine label="Where this case stands" stations={caseStations(item)} size="full" />
         </div>
+        <CaseWorkbench item={item} user={user} canWork={canWork} save={save} />
       </div>
     </div>
   );

@@ -7,7 +7,8 @@ import { alertReference, formatPeriod } from "@/lib/format";
 import type { QueueState } from "@/lib/queue-params";
 import { canTriage } from "@/lib/roles";
 import { AlertStatusMark } from "./AlertStatusMark";
-import { TYPOLOGY_LABELS } from "./labels";
+import { splitAmounts, TYPOLOGY_LABELS } from "./labels";
+import { SeverityMark } from "./SeverityMark";
 
 // Columns appear as the schedule itself gets wider, so an open drawer drops the least needed.
 const OWNER = "hidden @2xl:table-cell";
@@ -19,6 +20,7 @@ export function AlertTable({
   loading,
   user,
   sort,
+  order,
   openId,
   activeId,
   assigningId,
@@ -32,26 +34,35 @@ export function AlertTable({
   loading: boolean;
   user: SessionUser;
   sort: QueueState["sort"];
+  order: QueueState["order"];
   openId: number | undefined;
   activeId: number | undefined;
   assigningId: number | undefined;
-  onSort: (sort: QueueState["sort"]) => void;
+  onSort: (sort: QueueState["sort"], order: QueueState["order"]) => void;
   onOpen: (id: number) => void;
   onActivate: (id: number) => void;
   onAssign: (id: number) => void;
   onRowKey: (event: KeyboardEvent<HTMLTableRowElement>, row: AlertSummary) => void;
 }) {
+  // A click on the sorted column flips its direction; another column starts highest first.
   const sortHeader = (value: QueueState["sort"], label: ReactNode) => (
     <button
       type="button"
-      onClick={() => onSort(value)}
-      className="inline-flex h-6 items-center gap-1 rounded-xs hover:text-ink"
+      onClick={() => onSort(value, sort === value && order === "desc" ? "asc" : "desc")}
+      className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-sm font-semibold tracking-[0.06em] uppercase hover:text-ink"
     >
       {label}
-      {sort === value && <SortIcon />}
+      {sort === value && (
+        <span
+          className={`inline-flex transition-transform duration-150 ${order === "asc" ? "rotate-180" : ""}`}
+        >
+          <SortIcon />
+        </span>
+      )}
     </button>
   );
-  const sorted = (value: QueueState["sort"]) => (sort === value ? "descending" : undefined);
+  const sorted = (value: QueueState["sort"]) =>
+    sort === value ? (order === "asc" ? "ascending" : "descending") : undefined;
 
   return (
     <Table>
@@ -60,7 +71,7 @@ export function AlertTable({
       </caption>
       <thead>
         <tr>
-          <Th className="w-10 pl-4">
+          <Th className="w-10 pl-6">
             <span className="sr-only">Review state</span>
           </Th>
           <Th>Reference</Th>
@@ -80,8 +91,8 @@ export function AlertTable({
         {loading &&
           Array.from({ length: 12 }, (_, index) => (
             <tr key={index} aria-hidden="true">
-              <Td colSpan={8} className="px-4">
-                <div className="h-3 animate-pulse bg-selected" />
+              <Td colSpan={8} className="px-6">
+                <div className="h-3 animate-pulse rounded-full bg-band" />
               </Td>
             </tr>
           ))}
@@ -101,19 +112,44 @@ export function AlertTable({
                 open ? "bg-selected outline-2 outline-accent" : "bg-paper hover:bg-band"
               }`}
             >
-              <Td className="pl-4">
+              <Td className="pl-6">
                 <AlertStatusMark status={row.status} />
               </Td>
               <Td className="font-mono text-xs font-medium whitespace-nowrap">
                 {alertReference(row.id)}
               </Td>
-              <Td className="text-right font-semibold">{row.score}</Td>
-              <Td className="w-1/4 max-w-0 truncate" title={row.customer.name}>
-                {row.customer.name}
+              <Td className="text-right font-bold tabular-nums">{row.score}</Td>
+              <Td className="w-1/5 max-w-0">
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="truncate" title={row.customer.name}>
+                    {row.customer.name}
+                  </span>
+                  {row.customer.riskRating === "high" && (
+                    <span className="shrink-0 text-label font-bold tracking-[0.06em] text-ink-secondary uppercase">
+                      High risk
+                    </span>
+                  )}
+                </span>
               </Td>
-              <Td className="whitespace-nowrap">{TYPOLOGY_LABELS[row.rule.typology]}</Td>
-              <Td className={`w-1/3 max-w-0 truncate text-ink-secondary ${FINDING}`}>
-                <span title={row.summary}>{row.summary}</span>
+              <Td className="whitespace-nowrap">
+                <span className="inline-flex items-center gap-2">
+                  <SeverityMark severity={row.rule.severity} />
+                  {TYPOLOGY_LABELS[row.rule.typology]}
+                </span>
+              </Td>
+              {/* Euro amounts stay in full ink so the deciding figure reads first. */}
+              <Td className={`w-2/5 max-w-0 truncate text-ink-secondary ${FINDING}`}>
+                <span title={row.summary}>
+                  {splitAmounts(row.summary).map((part, index) =>
+                    part.amount ? (
+                      <span key={index} className="font-semibold text-ink tabular-nums">
+                        {part.text}
+                      </span>
+                    ) : (
+                      part.text
+                    ),
+                  )}
+                </span>
               </Td>
               <Td className={`whitespace-nowrap ${PERIOD}`}>
                 {formatPeriod(row.periodStart, row.periodEnd)}

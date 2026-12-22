@@ -36,24 +36,11 @@ export function CaseActions({
     return (
       <>
         <div className="flex flex-wrap items-center gap-2">
-          {item.status === "open" && (
-            <Button
-              variant="primary"
-              busy={save.isPending}
-              onClick={() =>
-                save.mutate({
-                  run: () => caseApi.start(item.id),
-                  message: "Investigation started.",
-                })
-              }
-            >
-              Start investigation
-            </Button>
-          )}
           <Button onClick={() => setChanging(true)}>Change priority</Button>
           {item.returned &&
             explain("QA returned this case. Their comment is under Submissions to QA.")}
-          {item.status === "in_progress" && explain("Send to QA from the decision step.")}
+          {item.status === "open" && explain("Start the investigation from the Start task.")}
+          {item.status === "in_progress" && explain("Send to QA from the Decision task.")}
           {item.status === "pending_rfi" && explain("Decide the open RFI before submitting to QA.")}
         </div>
         {changing && (
@@ -95,7 +82,7 @@ export function CaseActions({
       ref={bar}
       id="case-actions"
       tabIndex={-1}
-      className="flex flex-col gap-2 border-b border-rule-hair bg-band px-4 py-2"
+      className="flex flex-col gap-2 border-b border-rule-hair bg-desk px-6 py-2.5"
     >
       {content()}
     </div>

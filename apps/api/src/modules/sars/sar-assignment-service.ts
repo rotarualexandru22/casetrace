@@ -1,4 +1,5 @@
 import type { DbOrTx } from "../../db/client.js";
+import { refillQueue } from "../../db/seed/referrals.js";
 import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
 import { recordAudit } from "../audit/audit-service.js";
@@ -43,21 +44,43 @@ async function assignTo(tx: DbOrTx, { sar, assigneeId, actorId, action }: Assign
   });
 }
 
+// A customer's open case keeps their SARs with its owner, so the case can still reach QA.
+async function requireCaseOwner(tx: DbOrTx, customerId: number, analystId: number) {
+  const openCase = await findOpenCase(tx, customerId);
+  if (openCase && openCase.assigneeId !== analystId) {
+    throw sarConflict(
+      "case_owner_only",
+      `This customer has an open case (#${openCase.id}), so the SAR stays with its owner.`,
+    );
+  }
+}
+
 export async function takeSar(ctx: AppContext, sarId: number, userId: number) {
   await ctx.db.transaction(async (tx) => {
     const sar = await lockSar(tx, sarId);
     if (sar.status !== "queued") {
       throw sarConflict("sar_not_queued", "This SAR is no longer waiting in the queue.");
     }
+    await requireCaseOwner(tx, sar.customerId, userId);
     await assignTo(tx, { sar, assigneeId: userId, actorId: userId, action: "sar.taken" });
   });
   return getSarDetail(ctx, sarId, userId);
 }
 
+// The demo keeps at least this many SARs waiting, so taking the next one always finds work.
+export const QUEUE_MINIMUM = 3;
+
 // Takes the next SAR in queue order; two analysts asking at once receive different ones.
 export async function takeNextSar(ctx: AppContext, userId: number) {
+  // New referrals are stamped now, so anything already waiting is still handed out first. A failed
+  // top-up is logged and the take goes on with what is queued.
+  try {
+    await refillQueue(ctx, QUEUE_MINIMUM);
+  } catch (error) {
+    ctx.logger.warn({ err: error }, "SAR queue refill failed");
+  }
   const sarId = await ctx.db.transaction(async (tx) => {
-    const sar = await lockNextQueued(tx);
+    const sar = await lockNextQueued(tx, userId);
     if (!sar) throw new HttpError(404, "queue_empty", "The SAR queue is empty.");
     await assignTo(tx, { sar, assigneeId: userId, actorId: userId, action: "sar.taken" });
     return sar.id;
@@ -79,13 +102,7 @@ export async function assignSar(
     }
     const target = await findActiveSessionUser(tx, assigneeId);
     if (target?.role !== "analyst") throw HttpError.badRequest("Choose an active analyst.");
-    const openCase = await findOpenCase(tx, sar.customerId);
-    if (openCase && openCase.assigneeId !== assigneeId) {
-      throw sarConflict(
-        "case_owner_only",
-        `This customer has an open case (#${openCase.id}), so the SAR stays with its owner.`,
-      );
-    }
+    await requireCaseOwner(tx, sar.customerId, assigneeId);
     await assignTo(tx, { sar, assigneeId, actorId: adminId, action: "sar.assigned" });
   });
   return getSarDetail(ctx, sarId, adminId);

@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { controlClasses, Field } from "./Field";
+import { controlClasses, Field, singleLineClasses } from "./Field";
 
 type Props = ComponentProps<"select"> & {
   id: string;
@@ -16,7 +16,7 @@ export function Select({ id, label, error, options, fieldClassName, ...props }: 
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-note` : undefined}
-        className={`${controlClasses} h-8`}
+        className={`${controlClasses} ${singleLineClasses} cursor-pointer`}
         {...props}
       >
         {options.map((option) => (

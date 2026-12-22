@@ -8,7 +8,7 @@ import {
 import type { AppContext } from "../../types/app-context.js";
 import { HttpError } from "../../utils/http-error.js";
 import { toPage } from "../../utils/pagination.js";
-import { findCaseIdForAlert, findOpenCase } from "../cases/case-repository.js";
+import { findCaseForAlert, findOpenCase } from "../cases/case-repository.js";
 import { WORKABLE_STATUSES } from "../cases/case-workflow.js";
 import { findSarIdForAlert } from "../sars/sar-repository.js";
 import { toTransaction } from "../transactions/transaction-service.js";
@@ -66,9 +66,9 @@ export async function getAlertPage(
 export async function getAlertDetail(ctx: AppContext, id: number): Promise<AlertDetail> {
   const row = await findAlert(ctx.db, id);
   if (!row) throw HttpError.notFound("Alert not found.");
-  const [transactions, caseId, sarId, openCase] = await Promise.all([
+  const [transactions, inCase, sarId, openCase] = await Promise.all([
     listAlertTransactions(ctx.db, id),
-    findCaseIdForAlert(ctx.db, id),
+    findCaseForAlert(ctx.db, id),
     findSarIdForAlert(ctx.db, id),
     findOpenCase(ctx.db, row.customerId),
   ]);
@@ -77,11 +77,13 @@ export async function getAlertDetail(ctx: AppContext, id: number): Promise<Alert
     ruleVersion: row.ruleVersion,
     evidence: evidenceSchema.parse(row.evidence),
     transactions: transactions.map(toTransaction),
-    caseId,
+    caseId: inCase?.caseId ?? null,
+    caseOriginAlertId: inCase?.originAlertId ?? null,
     sarId,
     customerCase: openCase
       ? {
           id: openCase.id,
+          originAlertId: openCase.originAlertId,
           assigneeId: openCase.assigneeId,
           acceptsAlerts: WORKABLE_STATUSES.includes(openCase.status),
         }

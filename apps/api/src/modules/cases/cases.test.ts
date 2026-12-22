@@ -32,7 +32,7 @@ describe("/api/cases", () => {
   // Opens a case for a fresh customer and moves it into investigation.
   async function startedCase(score = 60) {
     const { ids, customerId } = await makeAlerts(score);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const caseId: number = (await openCase(analyst, customerId, ids)).id;
     expect((await analyst.post(`/api/cases/${caseId}/start`)).status).toBe(200);
     return { caseId, customerId };
@@ -64,7 +64,7 @@ describe("/api/cases", () => {
 
   it("shows the case opened from a SAR with its priority, due date and alerts", async () => {
     const { ids, customerId } = await makeAlerts(85, 40);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const opened = await openCase(analyst, customerId, ids);
     expect(opened).toMatchObject({
       status: "open",
@@ -86,7 +86,7 @@ describe("/api/cases", () => {
 
   it("raises priority when a stronger alert joins, counting from the opening date", async () => {
     const { ids, customerId } = await makeAlerts(30, 90);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const created = await openCase(analyst, customerId, [ids[0]!]);
     expect(created.priority).toBe("low");
     const res = await analyst.post(`/api/cases/${created.id}/alerts`).send({
@@ -109,7 +109,7 @@ describe("/api/cases", () => {
 
   it("refuses moves the state machine does not allow", async () => {
     const { ids, customerId } = await makeAlerts(60);
-    await claim(analyst, ...ids);
+    await claim(t.ctx.db, analyst, ...ids);
     const base = `/api/cases/${(await openCase(analyst, customerId, ids)).id}`;
 
     const early = await analyst.post(`${base}/rfis`).send({ questions: text });
@@ -236,7 +236,7 @@ describe("/api/cases", () => {
   it("keeps priority for a weaker alert and takes no alerts once with QA", async () => {
     const { ids, customerId } = await makeAlerts(90, 30, 40);
     const [strong, weak, late] = ids as [number, number, number];
-    await claim(analyst, strong, weak, late);
+    await claim(t.ctx.db, analyst, strong, weak, late);
     const created = await openCase(analyst, customerId, [strong]);
     const root = `/api/cases/${created.id}`;
 
@@ -249,7 +249,7 @@ describe("/api/cases", () => {
     expect(entries.map((e) => e.action)).toContain("alert.escalated");
 
     const foreign = await makeAlerts(60);
-    await claim(analyst, ...foreign.ids);
+    await claim(t.ctx.db, analyst, ...foreign.ids);
     const mixed = await analyst.post(`${root}/alerts`).send({ alertIds: foreign.ids });
     expect(mixed.body.error.code).toBe("mixed_customers");
 

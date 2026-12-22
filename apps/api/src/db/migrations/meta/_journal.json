@@ -71,6 +71,13 @@
       "when": 1796912017063,
       "tag": "0009_linked_entities",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797022290359,
+      "tag": "0010_alert_cases",
+      "breakpoints": true
     }
   ]
 }

@@ -36,7 +36,11 @@ export function TriageFooter({
   const footer = useRef<HTMLElement>(null);
   const held = useRef(false);
   const pathname = usePathname();
-  const pending = triage.assign.isPending || triage.release.isPending || triage.close.isPending;
+  const pending =
+    triage.assign.isPending ||
+    triage.openCase.isPending ||
+    triage.release.isPending ||
+    triage.close.isPending;
   const view = `${alert.status} ${alert.assigneeId} ${closing}`;
 
   // Actions replace one another; focus that was on a removed button moves to its successor.
@@ -58,10 +62,10 @@ export function TriageFooter({
     if (alert.status === "escalated") {
       return (
         <p className="text-ink-secondary">
-          Escalated alerts are read-only.{" "}
+          {detail?.caseId ? "This alert is in a case." : "Escalated alerts are read-only."}{" "}
           {detail?.caseId && pathname !== `/cases/${detail.caseId}` && (
             <Link href={`/cases/${detail.caseId}`} className="font-semibold text-ink underline">
-              Open {caseReference(detail.caseId)}
+              Open {caseReference(detail.caseId, detail.caseOriginAlertId)}
             </Link>
           )}
           {detail?.sarId && !detail.caseId && (
@@ -72,15 +76,33 @@ export function TriageFooter({
         </p>
       );
     }
+    // Closing is offered on an unassigned alert too, so obvious noise needs no case.
+    const closeForm = (
+      <CloseAlertForm
+        busy={triage.close.isPending}
+        onCancel={() => onClosingChange(false)}
+        onSubmit={(request) =>
+          triage.close.mutate({ id: alert.id, request }, { onSuccess: () => onClosed(alert.id) })
+        }
+      />
+    );
     if (alert.status === "open") {
+      if (closing) return closeForm;
       return (
-        <Button
-          variant="primary"
-          busy={triage.assign.isPending}
-          onClick={() => triage.assign.mutate(alert.id)}
-        >
-          Assign to me
-        </Button>
+        <>
+          <Button
+            variant="primary"
+            busy={triage.assign.isPending}
+            onClick={() => triage.assign.mutate(alert.id)}
+          >
+            Assign to me
+          </Button>
+          <Button onClick={() => onClosingChange(true)}>Close as false positive</Button>
+          <p className="w-full text-xs text-ink-secondary">
+            Assigning opens a case named after this alert, or adds it to your open case for this
+            customer.
+          </p>
+        </>
       );
     }
     if (alert.assigneeId !== user.id) {
@@ -88,19 +110,17 @@ export function TriageFooter({
         `Assigned to ${alert.assigneeName ?? "another analyst"}. Only the owner can act on it.`,
       );
     }
-    if (closing) {
-      return (
-        <CloseAlertForm
-          busy={triage.close.isPending}
-          onCancel={() => onClosingChange(false)}
-          onSubmit={(request) =>
-            triage.close.mutate({ id: alert.id, request }, { onSuccess: () => onClosed(alert.id) })
-          }
-        />
-      );
-    }
+    if (closing) return closeForm;
+    // An alert its owner holds outside any case: open it as one, or take another path.
     return (
       <>
+        <Button
+          variant="primary"
+          busy={triage.openCase.isPending}
+          onClick={() => triage.openCase.mutate(alert.id)}
+        >
+          Open as case
+        </Button>
         {detail && <EscalateAlert alert={detail} user={user} />}
         <Button onClick={() => onClosingChange(true)}>Close as false positive</Button>
         <Button busy={triage.release.isPending} onClick={() => triage.release.mutate(alert.id)}>
@@ -121,7 +141,7 @@ export function TriageFooter({
         const next = event.relatedTarget;
         if (next && !event.currentTarget.contains(next)) held.current = false;
       }}
-      className="flex max-h-[70%] shrink-0 flex-wrap gap-2 overflow-auto border-t-2 border-accent bg-band px-4 py-3"
+      className="flex max-h-[70%] shrink-0 flex-wrap gap-2 overflow-auto border-t border-rule-hair bg-band px-5 py-3"
     >
       {actions()}
     </footer>

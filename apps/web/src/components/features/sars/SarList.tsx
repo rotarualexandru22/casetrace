@@ -1,6 +1,6 @@
 "use client";
 
-import { SAR_SOURCES, SAR_VIEWS } from "@casetrace/shared";
+import { SAR_SOURCES, SAR_STATUSES, SAR_VIEWS } from "@casetrace/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -16,8 +16,8 @@ import { useSession } from "@/hooks/use-session";
 import { useSlow } from "@/hooks/use-slow";
 import { PAGE_SIZES } from "@/lib/queue-params";
 import { sarApi } from "@/lib/sar-api";
-import { readSarState, sarSearch, type SarListState } from "@/lib/sar-params";
-import { SAR_SOURCE_LABELS } from "./labels";
+import { readSarState, sarSearch, statusPatch, type SarListState } from "@/lib/sar-params";
+import { SAR_SOURCE_LABELS, SAR_STATUS_LABELS } from "./labels";
 import { SarTable } from "./SarTable";
 import { TakeNextButton } from "./TakeNextButton";
 
@@ -26,6 +26,13 @@ const VIEW_OPTIONS = SAR_VIEWS.map((value) => ({ value, label: VIEW_LABELS[value
 const SOURCE_OPTIONS = [
   { value: "", label: "Any source" },
   ...SAR_SOURCES.map((value) => ({ value, label: SAR_SOURCE_LABELS[value] })),
+];
+const STATUS_OPTIONS = [
+  { value: "", label: "Any state" },
+  ...SAR_STATUSES.filter((value) => value !== "discarded").map((value) => ({
+    value,
+    label: SAR_STATUS_LABELS[value],
+  })),
 ];
 const EMPTY_TITLES = {
   queue: "The queue is empty.",
@@ -75,7 +82,7 @@ export function SarList() {
       <div
         role="search"
         aria-label="Filter SARs"
-        className="flex flex-wrap items-end gap-2 border-b border-rule-hair bg-band px-4 py-2"
+        className="flex flex-wrap items-end gap-2 border-b border-rule-hair bg-desk px-6 pt-2.5 pb-3"
       >
         <Select
           id="sar-view"
@@ -93,20 +100,35 @@ export function SarList() {
           value={state.source ?? ""}
           onChange={(e) => update({ source: SAR_SOURCES.find((v) => v === e.target.value) })}
         />
-        {state.source && (
-          <Button variant="ghost" onClick={() => update({ source: undefined })}>
-            Clear source
+        <Select
+          id="sar-status"
+          label="State"
+          fieldClassName="w-40"
+          options={STATUS_OPTIONS}
+          value={state.status ?? ""}
+          onChange={(e) =>
+            update(
+              statusPatch(
+                state,
+                SAR_STATUSES.find((v) => v === e.target.value),
+              ),
+            )
+          }
+        />
+        {(state.source || state.status) && (
+          <Button variant="ghost" onClick={() => update({ source: undefined, status: undefined })}>
+            Clear filters
           </Button>
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto bg-paper">
         {slow && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <ServerNotice />
           </div>
         )}
         {sars.isError && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Notice
               tone="error"
               action={<Button onClick={() => void sars.refetch()}>Retry</Button>}
@@ -116,7 +138,7 @@ export function SarList() {
           </div>
         )}
         {sars.isPending && (
-          <div className="p-4">
+          <div className="px-6 py-4">
             <Spinner label="Loading SARs" />
           </div>
         )}
@@ -128,7 +150,13 @@ export function SarList() {
           />
         )}
         {sars.data && total === 0 && (
-          <EmptyState title={state.source ? "No SARs from this source." : EMPTY_TITLES[state.view]}>
+          <EmptyState
+            title={
+              state.source || state.status
+                ? "No SARs match these filters."
+                : EMPTY_TITLES[state.view]
+            }
+          >
             An analyst writes a SAR from alerts or about a customer; referrals arrive in the queue.
           </EmptyState>
         )}

@@ -1,98 +1,82 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ServerNotice } from "@/components/layout/ServerNotice";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Spinner } from "@/components/ui/Spinner";
 import { useSlow } from "@/hooks/use-slow";
-import { dashboardApi } from "@/lib/dashboard-api";
-import { formatDateTime } from "@/lib/format";
-import { AlertsByRule } from "./AlertsByRule";
-import { CaseAgeing } from "./CaseAgeing";
-import { DashboardSection } from "./DashboardSection";
-import { Dispositions } from "./Dispositions";
-import { SlaSchedule } from "./SlaSchedule";
+import { DASHBOARD_KEY, dashboardApi } from "@/lib/dashboard-api";
+import { DashboardBoard } from "./DashboardBoard";
 
-// Workload and outcomes from the live tables, as four numbered schedules.
+// How often an open dashboard checks for changes made elsewhere.
+const REFRESH_MS = 30_000;
+
+// Keeps itself current: polls while the tab is visible, refetches on return, and after any saved change.
+const live = {
+  refetchInterval: REFRESH_MS,
+  refetchOnWindowFocus: true,
+  refetchOnMount: "always",
+} as const;
+
+// Workload, trends and outcomes from the live records, refreshed without a button.
 export function DashboardView() {
-  const dashboard = useQuery({
-    queryKey: ["dashboard"],
+  const summary = useQuery({
+    queryKey: [...DASHBOARD_KEY, "summary"],
     queryFn: dashboardApi.summary,
-    refetchOnMount: "always",
+    ...live,
   });
-  const slow = useSlow(dashboard.isFetching);
-  const asOf = dashboard.data ? `${formatDateTime(dashboard.data.asOf)} UTC` : null;
+  const pulse = useQuery({
+    queryKey: [...DASHBOARD_KEY, "pulse"],
+    queryFn: dashboardApi.pulse,
+    ...live,
+  });
+  const slow = useSlow(summary.isPending || pulse.isPending);
+
+  // "4 min ago" in the activity feed moves on between refreshes.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const failed = (summary.isError && !summary.data) || (pulse.isError && !pulse.data);
+  const error = summary.error ?? pulse.error;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-paper">
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title="Dashboard"
-        context={asOf ? `Workload and outcomes from the live records, as of ${asOf}.` : undefined}
-        actions={
-          dashboard.data && (
-            <Button onClick={() => void dashboard.refetch()} disabled={dashboard.isFetching}>
-              {dashboard.isFetching ? "Refreshing" : "Refresh"}
-            </Button>
-          )
-        }
+        context="Workload, trends and outcomes from the live records."
       />
-      <div className="min-h-0 flex-1 overflow-auto pb-6">
+      <div className="min-h-0 flex-1 overflow-auto px-6 pt-4 pb-6">
         {slow && (
-          <div className="p-4">
+          <div className="mb-4">
             <ServerNotice />
           </div>
         )}
-        {dashboard.isPending && (
-          <div className="p-4">
-            <Spinner label="Loading the dashboard" />
-          </div>
-        )}
-        {dashboard.isError && !dashboard.data && (
-          <div className="p-4">
-            <Notice
-              tone="error"
-              action={<Button onClick={() => void dashboard.refetch()}>Retry</Button>}
-            >
-              {dashboard.error.message}
-            </Notice>
-          </div>
-        )}
-        {dashboard.data && (
-          <>
-            <DashboardSection
-              number={1}
-              title="Alerts per rule"
-              caption="Every stored alert, all rule versions, by its status now. False positive share: alerts cleared as false positive among those cleared or escalated."
-            >
-              <AlertsByRule rows={dashboard.data.alertsByRule} />
-            </DashboardSection>
-            {/* The two short case schedules sit side by side on wide screens. */}
-            <div className="xl:grid xl:grid-cols-2">
-              <DashboardSection
-                number={2}
-                title="Case ageing"
-                caption="Cases not yet closed by QA, by whole days since they were opened and by priority."
+        {failed && error ? (
+          <Notice
+            tone="error"
+            action={
+              <Button
+                onClick={() => {
+                  void summary.refetch();
+                  void pulse.refetch();
+                }}
               >
-                <CaseAgeing rows={dashboard.data.caseAgeing} />
-              </DashboardSection>
-              <DashboardSection
-                number={3}
-                title="Due dates"
-                caption="Open cases past their due date, and closed cases whose approving QA review came after it. Due dates follow priority: 10, 20 or 30 days after opening (demo values)."
-              >
-                <SlaSchedule rows={dashboard.data.sla} />
-              </DashboardSection>
-            </div>
-            <DashboardSection
-              number={4}
-              title="Dispositions"
-              caption="Decisions recorded so far: alerts cleared, cases closed and cases returned by QA."
-            >
-              <Dispositions figures={dashboard.data.dispositions} />
-            </DashboardSection>
-          </>
+                Retry
+              </Button>
+            }
+          >
+            {error.message}
+          </Notice>
+        ) : summary.data && pulse.data ? (
+          <DashboardBoard dashboard={summary.data} pulse={pulse.data} now={now} />
+        ) : (
+          <Spinner label="Loading the dashboard" />
         )}
       </div>
     </div>

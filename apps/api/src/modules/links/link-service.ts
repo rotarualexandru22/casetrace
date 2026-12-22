@@ -25,7 +25,7 @@ export function groupLinks(rows: LinkRow[]): LinkedCustomer[] {
       openAlerts: row.open_alerts,
       case:
         row.case_id !== null && row.case_status !== null
-          ? { id: row.case_id, status: row.case_status }
+          ? { id: row.case_id, originAlertId: row.case_origin_alert_id, status: row.case_status }
           : null,
       reasons: [reason],
     });
