@@ -42,7 +42,8 @@ export const ROLE_EMAILS = {
 // Signs in through the API and returns an agent that keeps the auth cookies.
 export async function signedInAgent(app: Express, email: string) {
   const agent = request.agent(app);
-  const res = await agent.post("/api/auth/login").send({ email, password: inject("demoPassword") });
+  const password = inject(email === ROLE_EMAILS.admin ? "adminPassword" : "demoPassword");
+  const res = await agent.post("/api/auth/login").send({ email, password });
   if (res.status !== 200) throw new Error(`Login failed for ${email}: ${res.status}`);
   return agent;
 }

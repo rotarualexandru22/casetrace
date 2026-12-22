@@ -7,7 +7,7 @@ import { generateLinkData } from "../seed/link-data.js";
 import { loadLinkData } from "../seed/link-loader.js";
 import { loadReferrals } from "../seed/referrals.js";
 import { seedDatabase } from "../seed/seed-database.js";
-import { getDemoPassword, seedUsers } from "../seed/seed-users.js";
+import { getSeedPasswords, seedUsers } from "../seed/seed-users.js";
 import { defaultWindow } from "../../rules-engine/default-window.js";
 import { ensureRules, runRules } from "../../rules-engine/engine.js";
 
@@ -16,7 +16,7 @@ import { ensureRules, runRules } from "../../rules-engine/engine.js";
 const url = getDatabaseUrl();
 // Only the manual "Reset demo database" workflow sets this, to reset the hosted demo.
 if (process.env.ALLOW_REMOTE_DEMO_RESET !== "true") assertLocalDatabase(url, "reset the demo");
-const password = getDemoPassword();
+const passwords = getSeedPasswords();
 
 const { db, pool } = createDb(url);
 try {
@@ -24,7 +24,7 @@ try {
   const dataset = generateDataset();
   const summary = await seedDatabase(db, dataset);
   const links = await loadLinkData(db, dataset, generateLinkData(dataset));
-  const users = await seedUsers(db, password);
+  const users = await seedUsers(db, passwords);
   await ensureRules(db);
   const referrals = await loadReferrals({ db });
   const run = await runRules(db, await defaultWindow(db), null);

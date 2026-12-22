@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-const password = process.env.DEMO_USER_PASSWORD ?? "";
+const password = process.env.ADMIN_USER_PASSWORD ?? "";
 
 // Read-only journey: the dry run writes no alerts and nothing is saved, so the test can repeat.
 test("an admin dry runs a threshold change and sees what saving would need", async ({ page }) => {
-  expect(password, "DEMO_USER_PASSWORD must be set").not.toBe("");
+  expect(password, "ADMIN_USER_PASSWORD must be set").not.toBe("");
 
   await page.goto("/rules");
   await page.getByLabel("Email").fill("admin@example.com");
